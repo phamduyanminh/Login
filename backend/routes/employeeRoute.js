@@ -23,6 +23,45 @@ router.get("/", loadCurrentRole, async (req, res) => {
     }
 });
 
+// POST an employee (admin only)
+router.post("/", requireRole(UserRole.ADMIN), async (req, res) => {
+    const body = req.body ?? {};
+
+    const employee = {};
+    for (const field of TEXT_FIELDS) {
+        const value = body[field];
+        if (typeof value !== 'string' || value.trim() === '') {
+            return res.status(400).json({error: 'Name, department and job title are required!'});
+        }
+        if (value.trim().length > MAX_TEXT_LENGTH) {
+            return res.status(400).json({error: `Fields must be ${MAX_TEXT_LENGTH} characters or fewer!`});
+        }
+        employee[field] = value.trim();
+    }
+
+    if (typeof body.employeeId !== 'string' || body.employeeId.trim() === '') {
+        return res.status(400).json({error: 'Employee id is required!'});
+    }
+    employee.employeeId = body.employeeId.trim();
+
+    const salary = body.salary;
+    if (typeof salary !== 'number' || !Number.isFinite(salary) || salary < 0) {
+        return res.status(400).json({error: 'Salary must be a number of 0 or more!'});
+    }
+    employee.salary = Math.round(salary);
+
+    try {
+        const newEmployee = await Employee.create(employee);
+        return res.status(201).json({employee: newEmployee});
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({error: 'Employee id already exists!'});
+        }
+        console.error('Create employee error: ', error);
+        return res.status(500).json({error: 'Could not create the employee!'});
+    }
+});
+
 // PATCH an employee (admin only)
 router.patch("/:id", requireRole(UserRole.ADMIN), async (req, res) => {
     const {id} = req.params;
