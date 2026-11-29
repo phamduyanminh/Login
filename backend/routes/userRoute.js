@@ -52,12 +52,12 @@ router.post("/signup", async (req, res) => {
             return res.status(409).json({error: 'Email is already existed!'});
         }
     
-        const user = new User({email, password, role});
-        await user.save();
+        const newUser = new User({email, password, role});
+        await newUser.save();
         return res.status(201).json({
-            _id: user._id,
-            email: user.email,
-            role: user.role
+            _id: newUser._id,
+            email: newUser.email,
+            role: newUser.role
         });
     } catch (error) {
         // Two sign-ups with the same email can both pass the check above;
