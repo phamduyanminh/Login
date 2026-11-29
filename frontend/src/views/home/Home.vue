@@ -19,6 +19,11 @@ const saving = ref(false);
 const editError = ref('');
 const savedId = ref(null);
 
+// Add-employee state (admin only).
+const adding = ref(false);
+const newEmployee = ref({});
+const addError = ref('');
+
 const salaryFormat = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -85,6 +90,32 @@ function cancelEdit() {
     editError.value = '';
 }
 
+function nextEmployeeId() {
+    const nums = employees.value
+        .map((e) => e.employeeId)
+        .filter((id) => /^E\d+$/.test(id))
+        .map((id) => parseInt(id.slice(1), 10));
+    return `E${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0')}`;
+}
+
+function openAdd() {
+    adding.value = true;
+    addError.value = '';
+    newEmployee.value = {
+        employeeId: nextEmployeeId(),
+        firstName: '',
+        lastName: '',
+        department: departmentNames.value[0] ?? '',
+        jobTitle: '',
+        salary: ''
+    };
+}
+
+function cancelAdd() {
+    adding.value = false;
+    addError.value = '';
+}
+
 async function saveEdit(e) {
     const body = {
         firstName: draft.value.firstName?.trim(),
@@ -142,8 +173,45 @@ onMounted(loadEmployees);
             <section class="card">
                 <div class="card-header">
                     <h2>Employees</h2>
-                    <span v-if="!loading && !error" class="count">{{ employees.length }} total</span>
+                    <div class="card-actions">
+                        <span v-if="!loading && !error" class="count">{{ employees.length }} total</span>
+                        <button v-if="isAdmin" type="button" class="btn" :disabled="adding" @click="openAdd">Add employee</button>
+                    </div>
                 </div>
+
+                <form v-if="adding" class="add-form" @submit.prevent="submitAdd">
+                    <div class="add-grid">
+                        <label class="add-field">
+                            <span class="add-label">Employee ID</span>
+                            <input v-model="newEmployee.employeeId" type="text" maxlength="100" aria-label="Employee ID" />
+                        </label>
+                        <div class="add-field">
+                            <span class="add-label">Name</span>
+                            <div class="name-inputs">
+                                <input v-model="newEmployee.firstName" type="text" maxlength="100" aria-label="First name" placeholder="First name" />
+                                <input v-model="newEmployee.lastName" type="text" maxlength="100" aria-label="Last name" placeholder="Last name" />
+                            </div>
+                        </div>
+                        <div class="add-field">
+                            <span class="add-label">Job title &amp; department</span>
+                            <div class="stack">
+                                <input v-model="newEmployee.jobTitle" type="text" maxlength="100" aria-label="Job title" placeholder="Job title" />
+                                <select v-model="newEmployee.department" aria-label="Department">
+                                    <option v-for="name in departmentNames" :key="name" :value="name">{{ name }}</option>
+                                </select>
+                            </div>
+                        </div>
+                        <label class="add-field">
+                            <span class="add-label">Salary</span>
+                            <input v-model="newEmployee.salary" type="number" min="0" step="1000" aria-label="Salary" />
+                        </label>
+                    </div>
+                    <p v-if="addError" class="error">{{ addError }}</p>
+                    <div class="add-actions">
+                        <button type="submit" class="btn">Save</button>
+                        <button type="button" class="btn secondary" @click="cancelAdd">Cancel</button>
+                    </div>
+                </form>
 
                 <p v-if="loading" class="muted">Loading employees…</p>
                 <p v-else-if="error" class="error">{{ error }}</p>
@@ -291,6 +359,47 @@ h1 {
     align-items: baseline;
     justify-content: space-between;
     gap: 16px;
+}
+
+.card-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.add-form {
+    padding: 16px;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    background: #fafafa;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.add-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+
+.add-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.add-label {
+    font-size: 12px;
+    font-weight: bold;
+    color: #666;
+}
+
+.add-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
 }
 
 h2 {
