@@ -116,6 +116,43 @@ function cancelAdd() {
     addError.value = '';
 }
 
+function validateEmployee() {
+    const id = newEmployee.value.employeeId?.trim();
+    const first = newEmployee.value.firstName?.trim();
+    const last = newEmployee.value.lastName?.trim();
+    const title = newEmployee.value.jobTitle?.trim();
+    const dept = newEmployee.value.department;
+    const salary = Number(newEmployee.value.salary);
+
+    if (!id) return 'Employee ID is required.';
+    if (!first || !last) return 'Name is required.';
+    if (!title) return 'Job title is required.';
+    if (!dept) return 'Department is required.';
+    if (newEmployee.value.salary === '' || !Number.isFinite(salary) || salary < 0) {
+        return 'Salary must be a number of 0 or more.';
+    }
+    return null;
+}
+
+function submitAdd() {
+    const error = validateEmployee();
+    if (error) {
+        addError.value = error;
+        return;
+    }
+    employees.value.push({
+        _id: `new-${Date.now()}`, // temporary; Task 3 replaces this with the server response
+        employeeId: newEmployee.value.employeeId.trim(),
+        firstName: newEmployee.value.firstName.trim(),
+        lastName: newEmployee.value.lastName.trim(),
+        department: newEmployee.value.department,
+        jobTitle: newEmployee.value.jobTitle.trim(),
+        salary: Number(newEmployee.value.salary)
+    });
+    collapsed.value = { ...collapsed.value, [newEmployee.value.department]: false };
+    adding.value = false;
+}
+
 async function saveEdit(e) {
     const body = {
         firstName: draft.value.firstName?.trim(),
