@@ -23,6 +23,7 @@ const savedId = ref(null);
 const adding = ref(false);
 const newEmployee = ref({});
 const addError = ref('');
+const submitting = ref(false);
 
 const salaryFormat = new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -134,23 +135,44 @@ function validateEmployee() {
     return null;
 }
 
-function submitAdd() {
+async function submitAdd() {
     const error = validateEmployee();
     if (error) {
         addError.value = error;
         return;
     }
-    employees.value.push({
-        _id: `new-${Date.now()}`, // temporary; Task 3 replaces this with the server response
+
+    const body = {
         employeeId: newEmployee.value.employeeId.trim(),
         firstName: newEmployee.value.firstName.trim(),
         lastName: newEmployee.value.lastName.trim(),
         department: newEmployee.value.department,
         jobTitle: newEmployee.value.jobTitle.trim(),
         salary: Number(newEmployee.value.salary)
-    });
-    collapsed.value = { ...collapsed.value, [newEmployee.value.department]: false };
-    adding.value = false;
+    };
+
+    submitting.value = true;
+    addError.value = '';
+    try {
+        const res = await fetch('/employees', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            addError.value = data.error || 'Could not add the employee.';
+            return;
+        }
+        employees.value.push(data.employee);
+        collapsed.value = { ...collapsed.value, [data.employee.department]: false };
+        adding.value = false;
+    } catch (err) {
+        console.log('Caught an error: ', err);
+        addError.value = 'Could not reach the server.';
+    } finally {
+        submitting.value = false;
+    }
 }
 
 async function saveEdit(e) {
@@ -245,8 +267,8 @@ onMounted(loadEmployees);
                     </div>
                     <p v-if="addError" class="error">{{ addError }}</p>
                     <div class="add-actions">
-                        <button type="submit" class="btn">Save</button>
-                        <button type="button" class="btn secondary" @click="cancelAdd">Cancel</button>
+                        <button type="submit" class="btn" :disabled="submitting">{{ submitting ? 'Saving…' : 'Save' }}</button>
+                        <button type="button" class="btn secondary" :disabled="submitting" @click="cancelAdd">Cancel</button>
                     </div>
                 </form>
 
