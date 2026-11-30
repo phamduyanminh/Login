@@ -69,7 +69,6 @@ router.patch("/:id", requireRole(UserRole.ADMIN), async (req, res) => {
         return res.status(400).json({error: 'Invalid employee id!'});
     }
 
-    // Express 5 leaves req.body undefined when no JSON body is sent.
     const body = req.body ?? {};
     const update = {};
     for (const field of TEXT_FIELDS) {
@@ -102,6 +101,25 @@ router.patch("/:id", requireRole(UserRole.ADMIN), async (req, res) => {
     } catch (error) {
         console.error('Update employee error: ', error);
         return res.status(500).json({error: 'Could not update the employee!'});
+    }
+});
+
+// DELETE an employee by ID (admin only)
+router.delete("/:id", requireRole(UserRole.ADMIN), async (req, res) => {
+    const {id} = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+        return res.status(400).json({error: 'Invalid employee id!'});
+    }
+
+    try {
+        const deletedEmployee = await Employee.findByIdAndDelete(id);
+        if (!deletedEmployee) {
+            return res.status(404).json({error: 'Employee not found!'});
+        }
+        return res.json({message: 'Employee deleted successfully!', deletedEmployee});
+    } catch (error) {
+        console.error('Delete employee error: ', error);
+        return res.status(500).json({error: 'Could not delete the employee!'});
     }
 });
 
