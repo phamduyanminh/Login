@@ -25,6 +25,14 @@ const newEmployee = ref({});
 const addError = ref('');
 const submitting = ref(false);
 
+// Delete-employee state (admin only).
+const deletingId = ref(null);
+const deleting = ref(false);
+const deleteError = ref('');
+const deletingEmployee = computed(() =>
+    employees.value.find((e) => e._id === deletingId.value)
+);
+
 const salaryFormat = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -219,6 +227,39 @@ async function saveEdit(e) {
     }
 }
 
+function confirmDelete(e) {
+    deletingId.value = e._id;
+    deleteError.value = '';
+}
+
+function cancelDelete() {
+    deletingId.value = null;
+    deleteError.value = '';
+}
+
+async function deleteEmployee() {
+    const e = deletingEmployee.value;
+    if (!e) return;
+
+    deleting.value = true;
+    deleteError.value = '';
+    try {
+        const res = await fetch(`/employees/${e._id}`, { method: 'DELETE' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            deleteError.value = data.error || 'Could not delete the employee.';
+            return;
+        }
+        employees.value = employees.value.filter((x) => x._id !== e._id);
+        deletingId.value = null;
+    } catch (err) {
+        console.log('Caught an error: ', err);
+        deleteError.value = 'Could not reach the server.';
+    } finally {
+        deleting.value = false;
+    }
+}
+
 onMounted(loadEmployees);
 </script>
 
@@ -364,6 +405,21 @@ onMounted(loadEmployees);
                                                     <path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
                                                 </svg>
                                             </button>
+                                            <button
+                                                type="button"
+                                                class="icon-btn danger"
+                                                :disabled="saving"
+                                                :title="`Delete ${e.firstName} ${e.lastName}`"
+                                                :aria-label="`Delete ${e.firstName} ${e.lastName}`"
+                                                @click="confirmDelete(e)"
+                                            >
+                                                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                                                    <path d="M2.5 4h11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                                                    <path d="M6.5 4V2.5h3V4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                                                    <path d="M4 4l.6 9a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                                                    <path d="M6.5 7v4M9.5 7v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                                                </svg>
+                                            </button>
                                         </td>
                                     </tr>
 
@@ -377,6 +433,24 @@ onMounted(loadEmployees);
                 </div>
             </section>
         </main>
+
+        <div v-if="deletingId" class="modal-overlay" @click.self="cancelDelete">
+            <div class="modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+                <h3 id="delete-title" class="modal-title">Delete employee</h3>
+                <p class="modal-text">
+                    Are you sure you want to delete
+                    <strong v-if="deletingEmployee">{{ deletingEmployee.firstName }} {{ deletingEmployee.lastName }}</strong>?
+                    This action cannot be undone.
+                </p>
+                <p v-if="deleteError" class="error" role="alert">{{ deleteError }}</p>
+                <div class="modal-actions">
+                    <button type="button" class="btn secondary" :disabled="deleting" @click="cancelDelete">Cancel</button>
+                    <button type="button" class="btn danger" :disabled="deleting" @click="deleteEmployee">
+                        {{ deleting ? 'Deleting…' : 'Delete' }}
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 </template>
 
@@ -644,6 +718,15 @@ select:focus {
     background: #f0f0f0;
 }
 
+.btn.danger {
+    background: #c0392b;
+    border-color: #c0392b;
+}
+
+.btn.danger:hover {
+    background: #96281b;
+}
+
 .btn:disabled {
     opacity: 0.6;
     cursor: not-allowed;
@@ -678,6 +761,12 @@ select:focus {
     cursor: not-allowed;
 }
 
+.icon-btn.danger:hover {
+    border-color: #e0b4b4;
+    background: #fdf0ef;
+    color: #c0392b;
+}
+
 .status {
     margin-right: 8px;
     font-size: 13px;
@@ -706,5 +795,48 @@ select:focus {
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+}
+
+/* Delete confirmation modal */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: 10;
+}
+
+.modal {
+    width: 100%;
+    max-width: 400px;
+    padding: 24px;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+.modal-title {
+    margin: 0;
+    font-size: 18px;
+}
+
+.modal-text {
+    margin: 0;
+    font-size: 14px;
+    color: #333;
+    line-height: 1.5;
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
 }
 </style>
