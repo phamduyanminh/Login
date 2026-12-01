@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { isLocalMongoUrl } from '../../utils/db-guard.js';
+import { isLocalMongoUrl } from '../../utils/config/db-guard.js';
 
 test.describe('local-database guard', () => {
     test('accepts MongoDB on this machine', () => {

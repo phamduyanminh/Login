@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
-import { isLocalMongoUrl } from './utils/db-guard.js';
+import { isLocalMongoUrl } from './utils/config/db-guard.js';
 
 // Port for the backend the tests start, kept away from the dev server on 3000.
 const PORT = 3100;
