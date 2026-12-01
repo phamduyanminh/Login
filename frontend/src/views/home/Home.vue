@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import AppHeader from '@/components/AppHeader.vue';
+import ChatPanel from '@/components/ChatPanel.vue';
 import { useAuth } from '@/workers/auth.js';
 
 const { user } = useAuth();
@@ -267,7 +268,7 @@ onMounted(loadEmployees);
     <div class="layout">
         <AppHeader />
 
-        <main class="content">
+        <main class="content" :class="{ 'with-assistant': isAdmin }">
             <h1>Home</h1>
 
             <section class="card">
@@ -434,6 +435,9 @@ onMounted(loadEmployees);
             </section>
         </main>
 
+        <!-- Assistant (admin only). Reloads the table after a change made through it. -->
+        <ChatPanel v-if="isAdmin" @employees-changed="loadEmployees" />
+
         <div v-if="deletingId" class="modal-overlay" @click.self="cancelDelete">
             <div class="modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
                 <h3 id="delete-title" class="modal-title">Delete employee</h3>
@@ -470,6 +474,11 @@ onMounted(loadEmployees);
     display: flex;
     flex-direction: column;
     gap: 16px;
+}
+
+/* Leaves room so the floating assistant button never covers the last table row. */
+.content.with-assistant {
+    padding-bottom: 88px;
 }
 
 h1 {
@@ -546,6 +555,9 @@ h2 {
 }
 
 .table-wrap {
+    /* Positioned so the visually hidden "Actions" label scrolls with the table.
+       Otherwise it widens the page on a phone and pushes fixed elements off screen. */
+    position: relative;
     overflow-x: auto;
 }
 
