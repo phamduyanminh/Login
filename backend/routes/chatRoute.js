@@ -1,0 +1,86 @@
+import { Router } from 'express';
+import Conversation from '../models/conversation.model.js';
+import UserRole from '../models/userRole.js';
+import { requireRole } from '../middleware/auth.js';
+import { getChatModel, isScriptedMode } from '../chat/model.js';
+import { runChatTurn } from '../chat/agent.js';
+
+const router = Router();
+
+export const MAX_MESSAGE_LENGTH = 2000;
+export const MAX_USER_TURNS = 40;
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
+
+const NO_TOOLS = {
+    declarations: [],
+    execute: async () => ({ ok: false, error: 'Unknown tool.' })
+};
+
+// POST a chat message (admin only)
+// Body: { message: string, conversationId?: string }
+router.post("/", requireRole(UserRole.ADMIN), async (req, res) => {
+    const body = req.body ?? {};
+
+    if (typeof body.message !== 'string' || body.message.trim() === '') {
+        return res.status(400).json({ error: 'Message is required!' });
+    }
+    const message = body.message.trim();
+    if (message.length > MAX_MESSAGE_LENGTH) {
+        return res.status(400).json({ error: `Message must be ${MAX_MESSAGE_LENGTH} characters or fewer!` });
+    }
+
+    const conversationId = body.conversationId ?? null;
+    if (conversationId !== null && (typeof conversationId !== 'string' || !OBJECT_ID.test(conversationId))) {
+        return res.status(400).json({ error: 'Invalid conversation id!' });
+    }
+
+    const model = getChatModel();
+    if (!model) {
+        return res.status(503).json({ error: 'The assistant is not configured.' });
+    }
+
+    let conversation = { messages: [], userTurns: 0 };
+    if (conversationId) {
+        // Another admin's conversation looks exactly like a missing one.
+        conversation = await Conversation.findOne({ _id: conversationId, userId: req.user.userId }).lean();
+        if (!conversation) {
+            return res.status(404).json({ error: 'Conversation not found!' });
+        }
+        if (conversation.userTurns >= MAX_USER_TURNS) {
+            return res.status(409).json({ error: 'This conversation is too long. Start a new chat.' });
+        }
+    }
+
+    let turn;
+    try {
+        turn = await runChatTurn({ model, tools: NO_TOOLS, user: req.user, conversation, message });
+    } catch (error) {
+        // Nothing is saved, so the next message continues from the last good state.
+        // Log the status and message only: never the request, which holds the history.
+        console.error('Chat turn error: ', error.status ?? '', error.message);
+        return res.status(502).json({ error: 'The assistant is unavailable right now. Try again.' });
+    }
+
+    // Save only after the turn succeeded. A new conversation is created here,
+    // so a failed first message leaves nothing behind.
+    let savedId = conversationId;
+    if (conversationId) {
+        await Conversation.updateOne(
+            { _id: conversationId, userId: req.user.userId },
+            { $push: { messages: { $each: turn.newMessages } }, $inc: { userTurns: 1 } }
+        );
+    } else {
+        const created = await Conversation.create({
+            userId: req.user.userId,
+            messages: turn.newMessages,
+            userTurns: 1
+        });
+        savedId = created._id.toString();
+    }
+
+    const response = { conversationId: savedId, reply: turn.reply, actions: [] };
+    if (isScriptedMode()) response.debugToolResults = turn.toolResults;
+    return res.json(response);
+});
+
+export default router;
