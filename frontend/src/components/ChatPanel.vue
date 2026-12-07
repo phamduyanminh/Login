@@ -179,6 +179,14 @@ async function send() {
             body: JSON.stringify(body)
         });
         const data = await res.json().catch(() => ({}));
+        if (res.status === 404 && body.conversationId) {
+            // The server deletes conversations 2 days after they start. Clear this
+            // one so the next send starts a new chat, and give the text back.
+            newChat();
+            input.value = text;
+            error.value = 'This chat has expired and was cleared. Send your message again to start a new chat.';
+            return;
+        }
         if (!res.ok || typeof data.reply !== 'string') {
             undo(data.error || 'Could not get a reply. Try again.');
             return;
