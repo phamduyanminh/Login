@@ -11,6 +11,7 @@
 // Everything else talks to the interface above.
 
 import { GoogleGenAI } from '@google/genai';
+import { createScriptedModel } from './scriptedModel.js';
 
 export const DEFAULT_MODEL_ID = 'gemini-3.5-flash-lite';
 export const REQUEST_TIMEOUT_MS = 30000;
@@ -26,11 +27,13 @@ if (isScriptedMode() && process.env.NODE_ENV === 'production') {
 }
 
 let geminiModel = null;
+let scriptedModel = null;
 
 // Returns a chat model, or null when the assistant is not configured (no API key).
 export function getChatModel() {
     if (isScriptedMode()) {
-        throw new Error('The scripted chat model is not implemented yet.');
+        scriptedModel ??= createScriptedModel();
+        return scriptedModel;
     }
 
     const apiKey = process.env.GEMINI_API_KEY;

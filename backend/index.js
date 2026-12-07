@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import cookieParser from "cookie-parser";
 import router from "./routes/userRoute.js";
 import employeeRouter from "./routes/employeeRoute.js";
+import chatRouter from "./routes/chatRoute.js";
 import seedEmployees from "./utils/seedEmployees.js";
 
 const PORT = process.env.PORT || 3000;
@@ -13,6 +14,7 @@ app.use(express.json());
 app.use(cookieParser());
 app.use("/users", router);
 app.use("/employees", employeeRouter);
+app.use("/chat", chatRouter);
 
 // Last-resort error handler: always answers JSON and never sends a stack trace.
 // Catches malformed JSON bodies (from express.json) and any error a route did not handle.
