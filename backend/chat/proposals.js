@@ -1,19 +1,26 @@
 // Proposals: changes the assistant suggests, stored as PendingAction documents.
 //
 // Proposing never changes employee data. The admin's Confirm button
-// executes exactly what is stored here, with no further model call.
+// (confirmAction) executes exactly what is stored here, with no further model call.
 //
 // Every propose function resolves to { ok: true, actionId } or { ok: false, error },
 // and never throws for an expected failure (bad values, unknown id, unknown
 // department), so the model can explain the problem. A database failure throws
 // and fails the whole turn.
+//
+// confirmAction and cancelAction resolve to { ok: true, ... } or
+// { ok: false, status, error }, where status is the HTTP status to answer.
 
 import PendingAction from '../models/pendingAction.model.js';
 import {
     TEXT_FIELDS,
+    createEmployee,
+    deleteEmployee,
     getEmployee,
     listDepartments,
+    nextEmployeeId,
     toEmployeeView,
+    updateEmployee,
     validateEmployeeFields
 } from '../services/employeeService.js';
 
@@ -22,6 +29,10 @@ export const MAX_PROPOSALS_PER_TURN = 3;
 
 export const EDITABLE_FIELDS = [...TEXT_FIELDS, 'salary'];
 export const EXPIRED_ERROR = 'This proposal has expired. Ask again.';
+export const NOT_FOUND_ERROR = 'Proposal not found!';
+export const ALREADY_RESOLVED_ERROR = 'This proposal was already resolved.';
+export const CHANGED_ERROR = 'This employee changed since the proposal. Ask again.';
+export const MAX_CREATE_ATTEMPTS = 3;
 
 // 'pending' | 'expired' | 'confirmed' | 'cancelled' | 'failed'
 // A pending or executing action is expired from expiresAt on. Executing is
@@ -193,4 +204,125 @@ export async function proposalSummary({ conversationId, userId }, now = new Date
         if (typeof employeeId === 'string' && SAFE_EMPLOYEE_ID.test(employeeId)) subject = employeeId;
         return `- ${action.type} ${subject}: ${actionState(action, now)}`;
     });
+}
+
+// ---- Confirm and cancel ------------------------------------------------
+
+function fail(status, error) {
+    return { ok: false, status, error };
+}
+
+function employeeResult(employee) {
+    return { id: employee._id.toString(), ...toEmployeeView(employee) };
+}
+
+// The claim matched nothing: the proposal is unknown (or another admin's,
+// which looks the same), or it is no longer pending.
+async function unclaimable({ actionId, userId }) {
+    const action = await PendingAction.findOne({ _id: actionId, userId }).lean();
+    if (!action) return fail(404, NOT_FOUND_ERROR);
+    return fail(409, ALREADY_RESOLVED_ERROR);
+}
+
+function sameRecord(current, before) {
+    return ['employeeId', ...EDITABLE_FIELDS].every((field) => current[field] === before?.[field]);
+}
+
+// For an update or delete: the record as it is now, if it still matches the
+// snapshot shown on the card. Nothing is overwritten that the admin did not see.
+async function unchangedTarget(action) {
+    const found = await getEmployee(action.targetId);
+    if (!found.ok) return found.status === 404 ? fail(404, 'Employee not found!') : found;
+    const current = toEmployeeView(found.employee);
+    if (!sameRecord(current, action.before)) return fail(409, CHANGED_ERROR);
+    return { ok: true, current };
+}
+
+// Runs the stored proposal through the employee service, the same code the
+// employee table uses. Resolves to { ok: true, employee, set } where set holds
+// extra fields to store on the action, or to a failure.
+async function executeAction(action) {
+    if (action.type === 'create') {
+        // The ID is assigned now. Someone may take the same ID between reading
+        // and writing it; the unique index answers 409, so try again.
+        let result;
+        for (let attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt++) {
+            const employeeId = await nextEmployeeId();
+            result = await createEmployee({ ...pickFields(action.payload), employeeId });
+            if (result.ok) {
+                return {
+                    ok: true,
+                    employee: result.employee,
+                    set: { resultId: result.employee._id, 'payload.employeeId': result.employee.employeeId }
+                };
+            }
+            if (result.status !== 409) break;
+        }
+        return fail(result.status, result.error);
+    }
+
+    const target = await unchangedTarget(action);
+    if (!target.ok) return target;
+
+    if (action.type === 'update') {
+        // The service needs all five fields: the current ones, with the proposed changes on top.
+        const fields = { ...pickFields(target.current), ...pickFields(action.payload) };
+        const result = await updateEmployee(action.targetId, fields);
+        return result.ok ? { ok: true, employee: result.employee, set: {} } : fail(result.status, result.error);
+    }
+
+    const result = await deleteEmployee(action.targetId);
+    return result.ok ? { ok: true, employee: result.employee, set: {} } : fail(result.status, result.error);
+}
+
+// Executes a pending proposal, at most once.
+// -> { ok: true, action: ActionView, employee } | { ok: false, status, error }
+export async function confirmAction({ actionId, userId }, now = new Date()) {
+    // One atomic claim: of two simultaneous confirms (a double click), only one
+    // gets the action; the other finds it no longer pending.
+    const action = await PendingAction.findOneAndUpdate(
+        { _id: actionId, userId, status: 'pending' },
+        { status: 'executing' },
+        { returnDocument: 'after' }
+    ).lean();
+    if (!action) return unclaimable({ actionId, userId });
+
+    let outcome;
+    if (actionState(action, now) === 'expired') {
+        outcome = fail(410, EXPIRED_ERROR);
+    } else {
+        try {
+            outcome = await executeAction(action);
+        } catch (error) {
+            // Only reads throw (the writes report their own failures), so no
+            // change was made: release the claim so the admin can try again.
+            await PendingAction.updateOne({ _id: action._id, status: 'executing' }, { status: 'pending' });
+            throw error;
+        }
+    }
+
+    // An expired proposal, a changed or missing employee and a service error all
+    // leave the action failed, with the reason stored.
+    const update = outcome.ok
+        ? { $set: { status: 'confirmed', error: null, ...outcome.set } }
+        : { $set: { status: 'failed', error: outcome.error } };
+    const finished = await PendingAction.findOneAndUpdate(
+        { _id: action._id, status: 'executing' },
+        update,
+        { returnDocument: 'after' }
+    ).lean();
+
+    if (!outcome.ok) return outcome;
+    return { ok: true, action: toActionView(finished, now), employee: employeeResult(outcome.employee) };
+}
+
+// -> { ok: true, action: ActionView } | { ok: false, status, error }
+export async function cancelAction({ actionId, userId }, now = new Date()) {
+    const action = await PendingAction.findOneAndUpdate(
+        { _id: actionId, userId, status: 'pending' },
+        { status: 'cancelled' },
+        { returnDocument: 'after' }
+    ).lean();
+    if (!action) return unclaimable({ actionId, userId });
+    return { ok: true, action: toActionView(action, now) };
 }

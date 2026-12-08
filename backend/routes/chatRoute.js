@@ -6,7 +6,13 @@ import { requireRole } from '../middleware/auth.js';
 import { getChatModel, isScriptedMode } from '../chat/model.js';
 import { runChatTurn } from '../chat/agent.js';
 import { buildTools } from '../chat/tools.js';
-import { actionViews, failUnshownActions, proposalSummary } from '../chat/proposals.js';
+import {
+    actionViews,
+    cancelAction,
+    confirmAction,
+    failUnshownActions,
+    proposalSummary
+} from '../chat/proposals.js';
 
 const router = Router();
 
@@ -99,5 +105,26 @@ router.post("/", requireRole(UserRole.ADMIN), async (req, res) => {
     if (isScriptedMode()) response.debugToolResults = turn.toolResults;
     return res.json(response);
 });
+
+// Confirm or cancel a proposal (admin only). requireRole re-reads the role from
+// the database, so an admin whose role was revoked is refused here too.
+function resolveAction(resolve) {
+    return async (req, res) => {
+        if (!OBJECT_ID.test(req.params.id)) {
+            return res.status(400).json({ error: 'Invalid action id!' });
+        }
+        const result = await resolve({ actionId: req.params.id, userId: req.user.userId });
+        if (!result.ok) return res.status(result.status).json({ error: result.error });
+        const { ok: _ok, ...body } = result;
+        return res.json(body);
+    };
+}
+
+// The only place a chat proposal changes employee data.
+// 200 { action, employee }; for a delete, employee is the deleted record.
+router.post('/actions/:id/confirm', requireRole(UserRole.ADMIN), resolveAction(confirmAction));
+
+// 200 { action } with status 'cancelled'.
+router.post('/actions/:id/cancel', requireRole(UserRole.ADMIN), resolveAction(cancelAction));
 
 export default router;
