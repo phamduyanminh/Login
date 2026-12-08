@@ -1,47 +1,73 @@
-# Login
+# Employee Directory with AI Assistant
 
-A sign-up and sign-in app with a Vue frontend and an Express API backed by MongoDB.
+An internal HR web app for browsing and managing employee records, with an AI assistant that helps admins find and change records in plain language.
 
-The frontend proxies `/users` and `/employees` requests to the API at [http://localhost:3000](http://localhost:3000). Start the backend first so sign-up, sign-in, and the home page can reach the API.
+## What it does
 
-## Prerequisites
+- **Accounts and roles.** People sign up and sign in with email and password. Each account is a **user** or an **admin**.
+- **Employee directory.** Everyone signed in sees the employee list, grouped by department.
+- **Admin tools.** Admins also see salaries, add, edit and delete employees, and change other accounts' roles on the Settings page.
+- **AI assistant.** Admins can chat with an assistant powered by Google Gemini: "Who works in Finance?", "Add Jane Doe as a Data Analyst in Finance at 72000", "Raise Emma Johnson's salary to 90000".
+- **Changes are always confirmed by a person.** The assistant never edits data on its own. It shows a card with the exact change, and nothing happens until the admin presses **Confirm**.
 
-- [Node.js](https://nodejs.org/) 22.18 or later, or 24.12 or later (the frontend `engines` field)
-- npm
-- A MongoDB database ([MongoDB Atlas](https://www.mongodb.com/atlas))
+Built with Vue 3 + Vite (front-end), Node.js + Express 5 (back-end), MongoDB, and the Google Gemini API.
 
-## Backend
+## Documentation
 
-From the project root:
+- [Technical documentation](documentation/TECHNICAL.md): back-end, front-end, API reference, Docker and tests.
+- [AI chatbot agent](documentation/AI_CHATBOT_AGENT.md): the assistant's layers and workflow, with diagrams.
+
+## Getting started
+
+Pick one way to run the app:
+
+- [Option A: your own MongoDB Atlas](#option-a-your-own-mongodb-atlas) — run the app with Node.js on your machine, data in the cloud.
+- [Option B: Docker](#option-b-docker) — run everything, including the database, in containers.
+
+Both need a Gemini API key for the assistant. Get one free from [Google AI Studio](https://aistudio.google.com/apikey). Without it the app still works, but the assistant answers "The assistant is not configured."
+
+### Option A: your own MongoDB Atlas
+
+**You need:** [Node.js](https://nodejs.org/) 22.18+ or 24.12+, npm, and a [MongoDB Atlas](https://www.mongodb.com/atlas) account.
+
+**1. Set up Atlas**
+
+1. Create a cluster (the free tier is enough).
+2. Under **Database Access**, add a database user with a password.
+3. Under **Network Access**, allow your IP address.
+4. Click **Connect → Drivers** and copy the connection string.
+
+**2. Configure the back-end**
 
 ```sh
 cd backend
 npm install
 ```
 
-Create `backend/.env` (this file is gitignored):
+Create `backend/.env`:
 
 ```
 DB=mongodb+srv://<username>:<password>@<cluster-host>/Login
 JWT_SECRET=<long-random-string>
+GEMINI_API_KEY=<your-gemini-api-key>
 ```
 
-- `DB` is the MongoDB connection string. The app reads this variable in `backend/index.js`.
-- `JWT_SECRET` signs the login cookie. Use a long random value, for example the output of `node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"`.
+- `DB`: your Atlas connection string, with `Login` (or any name) as the database name after the host.
+- `JWT_SECRET`: any long random value, for example the output of
+  `node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"`.
+- `GEMINI_API_KEY`: your Gemini key.
 
-Start the API:
+`backend/.env` is gitignored, so your secrets stay out of the repository.
+
+**3. Start the back-end**
 
 ```sh
 npm start
 ```
 
-When MongoDB connects, the server listens on [http://localhost:3000](http://localhost:3000). If the connection string is wrong, the process logs `MongoDB connection failed` and does not start listening.
+You should see `Connected to MongoDB` and `Server is running on http://localhost:3000`. On first start, the sample employees in `backend/data/employees.csv` are loaded into the database.
 
-On first start, the API loads the employees in `backend/data/employees.csv` into MongoDB. It only does this while the `employees` collection is empty, so edits made in the app are kept. To reload the CSV, drop the `employees` collection and restart the API.
-
-## Frontend
-
-In a second terminal, from the project root:
+**4. Start the front-end** (in a second terminal, from the project root)
 
 ```sh
 cd frontend
@@ -49,85 +75,50 @@ npm install
 npm run dev
 ```
 
-Open the url that the frontend runs at. The app redirects to `/signup`. Vite forwards requests that start with `/users` or `/employees` to `http://localhost:3000`, which is configured in `frontend/vite.config.js`.
+Open [http://localhost:5173](http://localhost:5173).
 
-Production build:
+### Option B: Docker
+
+**You need:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with Compose).
+
+This runs three containers: MongoDB, the back-end and the front-end. The database runs locally in Docker, so no Atlas account is needed.
+
+**1. Create `backend/.env`**
+
+```
+JWT_SECRET=<long-random-string>
+GEMINI_API_KEY=<your-gemini-api-key>
+```
+
+You do not need `DB` here: Docker Compose points the back-end at its own MongoDB container.
+
+**2. Start everything** (from the project root)
 
 ```sh
-npm run build
-npm run preview
+docker compose -f localdb/docker-compose.yaml up --build
 ```
 
-The preview server does not include the dev proxy. Point the built app at the API yourself if you serve it outside `npm run dev`.
+Open [http://localhost:5173](http://localhost:5173). The API is on port 3000 and MongoDB on port 27017.
 
-## Running the Playwright tests
-
-The Playwright tests live in `e2e/`, one folder per kind of test:
-
-```
-e2e/
-├── playwright.config.js   # one Playwright "project" per kind of test
-├── utils/
-│   ├── db-guard.js        # refuses any MongoDB that is not on this machine
-│   └── api/               # helpers and test accounts for the API tests
-└── tests/
-    ├── api/               # API tests (project "api")
-    └── config/            # checks of the test setup itself (project "config")
-```
-
-Frontend browser tests will go in `e2e/tests/frontend/` later, as their own project, with their helpers in `e2e/utils/frontend/`.
-
-### API tests
-
-Each API test run starts its own copy of the backend on [http://localhost:3100](http://localhost:3100), connected to the `Login` database in the local Docker MongoDB. To use another local database, set `E2E_DB` in `e2e/.env.test` or the shell. The tests refuse to start unless every host in it is `localhost`, `127.0.0.1` or `[::1]`, and they always refuse `mongodb+srv://`, so they never touch MongoDB Atlas.
-
-| File | What it checks |
-|---|---|
-| `tests/api/signup.spec.js` | Sign-up creates users and admins, stores emails lowercased, never returns the password, and rejects duplicate emails, invalid emails, weak passwords and bad roles. Simultaneous sign-ups with one email create one account and get 409, not 500 |
-| `tests/api/signin.spec.js` | Sign-in sets the httpOnly login cookie, `/users/me` returns the signed-in user, and wrong passwords, unknown emails and missing fields are rejected |
-| `tests/api/delete-user.spec.js` | Admins can delete accounts by email; regular users, anonymous callers and self-deletes are refused |
-| `tests/api/malformed-body.spec.js` | Missing bodies, invalid JSON and non-string fields get a JSON 400, never a 500 or a stack trace |
-| `tests/config/db-guard.spec.js` | The local-database guard accepts local MongoDB URLs and refuses Atlas and other servers |
-
-The tests create `admin_playwright@gmail.com` and `nonadmin_playwright@gmail.com`, then sign in as the existing admin `mptest@gmail.com` to delete them. Each file cleans up these two accounts before and after it runs. `mptest@gmail.com` must already exist as an admin in the local database.
-
-One-time setup, from the project root:
+To have code changes picked up while the containers run, use `watch` instead of `up`:
 
 ```sh
-cd backend
-npm install
-cd ../e2e
-npm install
-cp .env.test.example .env.test
+docker compose -f localdb/docker-compose.yaml watch
 ```
 
-Open `e2e/.env.test` and put the `mptest@gmail.com` password between the double quotes of `ADMIN_PASSWORD=""`. Keep the quotes, because without them anything after a `#` is ignored. `.env.test` is gitignored.
-
-Run the tests:
+To stop:
 
 ```sh
-docker compose -f localdb/docker-compose.yaml up -d mongo
-cd e2e
-npm test
+docker compose -f localdb/docker-compose.yaml down
 ```
 
-`npm test` runs every project. To run only the API tests, use `npm run test:api`. To see the HTML report from the last run, run `npx playwright show-report` in `e2e/`.
+Data is kept in a Docker volume between runs. Add `-v` to `down` to delete it.
 
-### Delete a user
+## First steps in the app
 
-`DELETE /users` deletes an account by email. Only admins can call it, and an admin cannot delete their own account.
+1. Open the app. It starts on the sign-up page.
+2. Create an account and choose **Admin** as the role to unlock every feature.
+3. Sign in. You land on the employee directory.
+4. Open the **Assistant** panel and try "List the employees in Engineering".
 
-```http
-DELETE /users
-Content-Type: application/json
-
-{ "email": "someone@example.com" }
-```
-
-| Status | When |
-|---|---|
-| 200 | The account was deleted: `{ "message": "User deleted", "user": { "email": "…" } }` |
-| 400 | The email is missing or invalid, or it is the caller's own account |
-| 401 | The caller is not signed in |
-| 403 | The caller is not an admin |
-| 404 | No account has that email |
+To reload the sample employees, delete the `employees` collection and restart the back-end.
