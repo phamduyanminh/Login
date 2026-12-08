@@ -1,20 +1,17 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import Conversation from '../models/conversation.model.js';
 import UserRole from '../models/userRole.js';
 import { requireRole } from '../middleware/auth.js';
 import { getChatModel, isScriptedMode } from '../chat/model.js';
 import { runChatTurn } from '../chat/agent.js';
+import { buildTools } from '../chat/tools.js';
 
 const router = Router();
 
 export const MAX_MESSAGE_LENGTH = 2000;
 export const MAX_USER_TURNS = 40;
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
-
-const NO_TOOLS = {
-    declarations: [],
-    execute: async () => ({ ok: false, error: 'Unknown tool.' })
-};
 
 // POST a chat message (admin only)
 // Body: { message: string, conversationId?: string }
@@ -51,9 +48,14 @@ router.post("/", requireRole(UserRole.ADMIN), async (req, res) => {
         }
     }
 
+    // A new conversation gets its id now, so the tools can record it, but its
+    // document is only created once the turn succeeds.
+    const savedId = conversationId ?? new mongoose.Types.ObjectId().toString();
+    const tools = buildTools({ userId: req.user.userId, conversationId: savedId });
+
     let turn;
     try {
-        turn = await runChatTurn({ model, tools: NO_TOOLS, user: req.user, conversation, message });
+        turn = await runChatTurn({ model, tools, user: req.user, conversation, message });
     } catch (error) {
         // Nothing is saved, so the next message continues from the last good state.
         // Log the status and message only: never the request, which holds the history.
@@ -63,19 +65,18 @@ router.post("/", requireRole(UserRole.ADMIN), async (req, res) => {
 
     // Save only after the turn succeeded. A new conversation is created here,
     // so a failed first message leaves nothing behind.
-    let savedId = conversationId;
     if (conversationId) {
         await Conversation.updateOne(
             { _id: conversationId, userId: req.user.userId },
             { $push: { messages: { $each: turn.newMessages } }, $inc: { userTurns: 1 } }
         );
     } else {
-        const created = await Conversation.create({
+        await Conversation.create({
+            _id: savedId,
             userId: req.user.userId,
             messages: turn.newMessages,
             userTurns: 1
         });
-        savedId = created._id.toString();
     }
 
     const response = { conversationId: savedId, reply: turn.reply, actions: [] };
