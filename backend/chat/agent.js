@@ -27,16 +27,27 @@ function replyText(content) {
         .join('');
 }
 
+// The instructions for one turn: the fixed rules, then one line per earlier
+// proposal in the conversation (see proposalSummary in proposals.js), so the
+// model knows what became of them without the history being edited.
+export function systemInstruction(proposals = []) {
+    if (proposals.length === 0) return INSTRUCTIONS;
+    return `${INSTRUCTIONS}\n\nProposals so far in this conversation:\n${proposals.join('\n')}`;
+}
+
 // model:        a chat model (see model.js)
 // tools:        { declarations, execute(name, args) }
-// user:         req.user; used by later tasks for the proposals block
+// user:         req.user (not used by the loop)
 // conversation: { messages } — the stored history, [] for a new conversation
 // message:      the admin's message, already validated
+// proposals:    lines for the "Proposals so far" block, [] when there are none
 //
 // Returns { reply, actionIds, newMessages, toolResults }. newMessages starts with
 // the user message and is what the route appends to the conversation.
 // Any error from the model propagates; the caller saves nothing in that case.
-export async function runChatTurn({ model, tools, user, conversation, message }) {
+// eslint-disable-next-line no-unused-vars
+export async function runChatTurn({ model, tools, user, conversation, message, proposals = [] }) {
+    const instructions = systemInstruction(proposals);
     const userContent = { role: 'user', parts: [{ text: message }] };
     const contents = [...(conversation.messages ?? []), userContent];
     const newMessages = [userContent];
@@ -45,7 +56,7 @@ export async function runChatTurn({ model, tools, user, conversation, message })
 
     for (let step = 0; step < MAX_STEPS; step++) {
         const { content } = await model.generate({
-            systemInstruction: INSTRUCTIONS,
+            systemInstruction: instructions,
             contents,
             tools: tools.declarations
         });

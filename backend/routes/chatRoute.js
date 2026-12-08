@@ -6,6 +6,7 @@ import { requireRole } from '../middleware/auth.js';
 import { getChatModel, isScriptedMode } from '../chat/model.js';
 import { runChatTurn } from '../chat/agent.js';
 import { buildTools } from '../chat/tools.js';
+import { actionViews, failUnshownActions, proposalSummary } from '../chat/proposals.js';
 
 const router = Router();
 
@@ -51,35 +52,50 @@ router.post("/", requireRole(UserRole.ADMIN), async (req, res) => {
     // A new conversation gets its id now, so the tools can record it, but its
     // document is only created once the turn succeeds.
     const savedId = conversationId ?? new mongoose.Types.ObjectId().toString();
-    const tools = buildTools({ userId: req.user.userId, conversationId: savedId });
+    const userId = req.user.userId;
+    const tools = buildTools({ userId, conversationId: savedId });
+    const proposals = conversationId ? await proposalSummary({ conversationId, userId }) : [];
+
+    // Proposals made by a turn whose cards never reach the panel can never be
+    // confirmed: mark them failed. Errors here must not hide the original one.
+    const failProposals = () => failUnshownActions({ actionIds: tools.createdActionIds, userId })
+        .catch((error) => console.error('Could not mark proposals failed: ', error.message));
 
     let turn;
     try {
-        turn = await runChatTurn({ model, tools, user: req.user, conversation, message });
+        turn = await runChatTurn({ model, tools, user: req.user, conversation, message, proposals });
     } catch (error) {
         // Nothing is saved, so the next message continues from the last good state.
         // Log the status and message only: never the request, which holds the history.
         console.error('Chat turn error: ', error.status ?? '', error.message);
+        await failProposals();
         return res.status(502).json({ error: 'The assistant is unavailable right now. Try again.' });
     }
 
     // Save only after the turn succeeded. A new conversation is created here,
     // so a failed first message leaves nothing behind.
-    if (conversationId) {
-        await Conversation.updateOne(
-            { _id: conversationId, userId: req.user.userId },
-            { $push: { messages: { $each: turn.newMessages } }, $inc: { userTurns: 1 } }
-        );
-    } else {
-        await Conversation.create({
-            _id: savedId,
-            userId: req.user.userId,
-            messages: turn.newMessages,
-            userTurns: 1
-        });
+    let actions;
+    try {
+        if (conversationId) {
+            await Conversation.updateOne(
+                { _id: conversationId, userId },
+                { $push: { messages: { $each: turn.newMessages } }, $inc: { userTurns: 1 } }
+            );
+        } else {
+            await Conversation.create({
+                _id: savedId,
+                userId,
+                messages: turn.newMessages,
+                userTurns: 1
+            });
+        }
+        actions = await actionViews({ actionIds: turn.actionIds, userId });
+    } catch (error) {
+        await failProposals();
+        throw error; // the last-resort handler answers 500
     }
 
-    const response = { conversationId: savedId, reply: turn.reply, actions: [] };
+    const response = { conversationId: savedId, reply: turn.reply, actions };
     if (isScriptedMode()) response.debugToolResults = turn.toolResults;
     return res.json(response);
 });
