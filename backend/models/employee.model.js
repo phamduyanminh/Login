@@ -1,5 +1,10 @@
+/**
+ * @file Mongoose model for an employee record.
+ */
+
 import mongoose from "mongoose";
 
+/** Shared schema options for the required, trimmed text fields. */
 const requiredText = {
     type: String,
     required: true,
@@ -18,6 +23,7 @@ const employeeSchema = new mongoose.Schema({
     lastName: requiredText,
     department: requiredText,
     jobTitle: requiredText,
+    // Yearly salary; only admins can see it.
     salary: {
         type: Number,
         required: true,

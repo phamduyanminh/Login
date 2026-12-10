@@ -1,17 +1,9 @@
-// The tools the assistant can call.
-//
-// buildTools is called once per request, so each turn gets its own closure,
-// which holds the per-turn proposal count. It returns:
-//   declarations: FunctionDeclaration[] sent to Gemini
-//   execute(name, args): runs one tool and resolves to the result that goes
-//     back to the model as the function response. Expected failures resolve to
-//     { ok: false, error }; only an unexpected failure (the database is down)
-//     throws, which fails the whole turn with a 502 and saves nothing.
-//   createdActionIds: the proposals stored so far in this turn, so the route
-//     can mark them failed if the turn fails before their cards are shown.
-//
-// The declared schemas are a hint to the model, not a guarantee, so every tool
-// checks the shape of its input itself before doing any work.
+/**
+ * @file The tools the assistant can call.
+ *
+ * The declared schemas are a hint to the model, not a guarantee, so every tool
+ * checks the shape of its input itself before doing any work.
+ */
 
 import { searchEmployees, listDepartments, toEmployeeView } from '../services/employeeService.js';
 import {
@@ -22,17 +14,29 @@ import {
     proposeUpdate
 } from './proposals.js';
 
+// Errors returned to the model as { ok: false, error }.
 export const UNKNOWN_TOOL = 'Unknown tool.';
 export const INVALID_INPUT = 'Invalid tool input.';
 export const TOO_MANY_PROPOSALS = 'Too many proposals in one message. Ask for fewer changes at a time.';
 
+/**
+ * Whether a value is a plain object (not null, an array, or a class instance).
+ *
+ * @param {*} value
+ * @returns {boolean}
+ */
 function isPlainObject(value) {
     if (value === null || typeof value !== 'object') return false;
     const proto = Object.getPrototypeOf(value);
     return proto === Object.prototype || proto === null;
 }
 
-// Copies only the editable fields that are present; anything else is dropped.
+/**
+ * Copies only the editable fields that are present; anything else is dropped.
+ *
+ * @param {object} source
+ * @returns {object}
+ */
 function pickEditable(source) {
     const out = {};
     for (const field of EDITABLE_FIELDS) {
@@ -80,11 +84,13 @@ const searchEmployeesTool = {
     }
 };
 
+/** Schema for the `id` argument of the update and delete tools. */
 const ID_PROPERTY = {
     type: 'string',
     description: 'The id value of the employee, exactly as returned by search_employees (not the employee ID such as E012).'
 };
 
+/** Schemas for the five editable fields. */
 const FIELD_PROPERTIES = {
     firstName: { type: 'string', description: 'First name.' },
     lastName: { type: 'string', description: 'Last name.' },
@@ -93,9 +99,11 @@ const FIELD_PROPERTIES = {
     salary: { type: 'number', description: 'Yearly salary as a plain number, 0 or more, such as 85000.' }
 };
 
+/** Appended to every propose tool's description. */
 const PROPOSAL_NOTE = 'This only creates a proposal: nothing changes until the admin presses Confirm in the app.';
 
-// Propose tools get { userId, conversationId } as a second argument.
+// Propose tools are marked `proposes: true` and get { userId, conversationId }
+// as a second argument to execute.
 const proposeCreateTool = {
     proposes: true,
     declaration: {
@@ -161,7 +169,26 @@ const proposeDeleteTool = {
 const TOOLS = [searchEmployeesTool, proposeCreateTool, proposeUpdateTool, proposeDeleteTool];
 const BY_NAME = new Map(TOOLS.map((tool) => [tool.declaration.name, tool]));
 
-// userId and conversationId are stored on each proposal: who proposed it, and where.
+/**
+ * Builds the tools for one turn. It is called once per request, so each turn
+ * gets its own closure, which holds the per-turn proposal count.
+ *
+ * @param {object} context - Stored on each proposal: who proposed it, and where.
+ * @param {string} context.userId
+ * @param {string} context.conversationId
+ * @returns {{
+ *     declarations: object[],
+ *     createdActionIds: string[],
+ *     execute: (name: string, args: object) => Promise<object>
+ * }}
+ *     - `declarations`: the FunctionDeclarations sent to Gemini.
+ *     - `createdActionIds`: the proposals stored so far in this turn, so the
+ *       route can mark them failed if the turn fails before their cards are shown.
+ *     - `execute`: runs one tool and resolves to the result that goes back to
+ *       the model as the function response. Expected failures resolve to
+ *       `{ ok: false, error }`; only an unexpected failure (the database is
+ *       down) throws, which fails the whole turn with a 502 and saves nothing.
+ */
 export function buildTools({ userId, conversationId }) {
     const context = { userId, conversationId };
     const createdActionIds = [];

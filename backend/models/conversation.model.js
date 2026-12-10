@@ -1,11 +1,18 @@
+/**
+ * @file Mongoose model for one admin's chat with the assistant.
+ * `messages` holds Gemini Content objects (`{ role: 'user' | 'model', parts: [...] }`).
+ */
+
 import mongoose from 'mongoose';
 
-// One admin's chat with the assistant.
-// messages holds Gemini Content objects ({ role: 'user' | 'model', parts: [...] })
-
-// MongoDB deletes a conversation this long after it was created (createdAt),
-// however recently it was used. Its background job runs about once a minute,
-// so a document can outlive this by a little.
+/**
+ * Lifetime of a conversation, in seconds. MongoDB deletes a conversation this
+ * long after it was created (`createdAt`), however recently it was used. Its
+ * background job runs about once a minute, so a document can outlive this by
+ * a little.
+ *
+ * @type {number}
+ */
 export const CONVERSATION_TTL_SECONDS = 2 * 24 * 60 * 60;
 
 const conversationSchema = new mongoose.Schema({
@@ -19,7 +26,7 @@ const conversationSchema = new mongoose.Schema({
         type: [mongoose.Schema.Types.Mixed],
         default: []
     },
-    // Saved user messages; the route stops a conversation at MAX_USER_TURNS.
+    // Number of saved user messages; the route stops a conversation at MAX_USER_TURNS.
     userTurns: {
         type: Number,
         default: 0
@@ -30,9 +37,9 @@ const conversationSchema = new mongoose.Schema({
     minimize: false
 });
 
-// TTL index. Mongoose creates it at startup, but never changes an existing one:
+// TTL index. Mongoose creates it at startup but never changes an existing one:
 // to change the lifetime later, update the index with the collMod command
-// (or drop it and restart), or startup index creation fails.
+// (or drop it and restart), otherwise index creation at startup fails.
 conversationSchema.index({ createdAt: 1 }, { expireAfterSeconds: CONVERSATION_TTL_SECONDS });
 
 export default mongoose.model('Conversation', conversationSchema);

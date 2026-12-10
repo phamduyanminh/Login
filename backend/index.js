@@ -1,3 +1,9 @@
+/**
+ * @file Entry point of the backend API. Mounts the user, employee and chat
+ * routers, then connects to MongoDB, seeds the employee collection and starts
+ * the HTTP server.
+ */
+
 import "dotenv/config";
 import express from "express";
 import mongoose from "mongoose";
@@ -16,8 +22,15 @@ app.use("/users", router);
 app.use("/employees", employeeRouter);
 app.use("/chat", chatRouter);
 
-// Last-resort error handler: always answers JSON and never sends a stack trace.
-// Catches malformed JSON bodies (from express.json) and any error a route did not handle.
+/**
+ * Last-resort error handler. Always answers JSON and never sends a stack trace.
+ * Catches malformed JSON bodies (from express.json) and any error a route did not handle.
+ *
+ * @param {Error & { status?: number, statusCode?: number, type?: string, expose?: boolean }} err
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ */
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   const status = err.status || err.statusCode || 500;
@@ -30,14 +43,8 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: message });
 });
 
-// app.get("/", (req, res) => {
-//     res.send("Hello World!")
-// });
-
-// app.listen(3000, () => {
-//     console.log("Server is running on http://localhost:3000")
-// });
-
+// Start listening only once the database is reachable. A failed seed is
+// logged but does not stop the server.
 mongoose
   .connect(process.env.DB)
   .then(async () => {

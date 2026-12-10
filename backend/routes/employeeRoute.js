@@ -1,3 +1,8 @@
+/**
+ * @file Employee routes, mounted at /employees. The rules themselves live in
+ * the employee service.
+ */
+
 import { Router } from 'express';
 import Employee from '../models/employee.model.js';
 import UserRole from '../models/userRole.js';
@@ -12,7 +17,11 @@ import {
 
 const router = Router();
 
-// GET all employees (only admin can see salary)
+/**
+ * GET /employees
+ * Lists every employee, sorted by department then employeeId. Any signed-in
+ * user can call it; only admins see salaries.
+ */
 router.get("/", loadCurrentRole, async (req, res) => {
     const fields = req.user.role === UserRole.ADMIN ? ADMIN_FIELDS : PUBLIC_FIELDS;
     try {
@@ -24,21 +33,31 @@ router.get("/", loadCurrentRole, async (req, res) => {
     }
 });
 
-// POST an employee (admin only)
+/**
+ * POST /employees (admin only)
+ * Creates an employee. Answers 201 with `{ employee }`.
+ */
 router.post("/", requireRole(UserRole.ADMIN), async (req, res) => {
     const result = await createEmployee(req.body);
     if (!result.ok) return res.status(result.status).json({error: result.error});
     return res.status(201).json({employee: result.employee});
 });
 
-// PATCH an employee (admin only)
+/**
+ * PATCH /employees/:id (admin only)
+ * Replaces the five editable fields of an employee; all are required.
+ * Answers 200 with `{ employee }`.
+ */
 router.patch("/:id", requireRole(UserRole.ADMIN), async (req, res) => {
     const result = await updateEmployee(req.params.id, req.body);
     if (!result.ok) return res.status(result.status).json({error: result.error});
     return res.json({employee: result.employee});
 });
 
-// DELETE an employee by ID (admin only)
+/**
+ * DELETE /employees/:id (admin only)
+ * Deletes an employee by MongoDB _id. Answers 200 with the deleted record.
+ */
 router.delete("/:id", requireRole(UserRole.ADMIN), async (req, res) => {
     const result = await deleteEmployee(req.params.id);
     if (!result.ok) return res.status(result.status).json({error: result.error});

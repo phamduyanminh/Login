@@ -1,8 +1,21 @@
+/**
+ * @file Express middleware for authentication (JWT in the `token` cookie) and
+ * role-based access control.
+ */
+
 import jwt from 'jsonwebtoken';
 import User from '../models/user.model.js';
 
 const jwt_secret = process.env.JWT_SECRET;
 
+/**
+ * Verifies the JWT in the `token` cookie and stores its payload on `req.user`.
+ * Answers 401 when the cookie is missing, invalid or expired.
+ *
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ */
 export function requireAuth (req, res, next) {
     const token = req.cookies?.token;
     if (!token) return res.status(401).json({error: 'Not Authenticated'});
@@ -14,9 +27,16 @@ export function requireAuth (req, res, next) {
     }
 }
 
-// Reads the role stored in the database, not the one in the token,
-// so a role change takes effect immediately instead of at the next sign-in.
-// Sets req.user.role to the current role.
+/**
+ * Authenticates the request, then sets `req.user.role` to the role stored in
+ * the database rather than the one in the token, so a role change takes effect
+ * immediately instead of at the next sign-in.
+ * Answers 401 when the user no longer exists and 500 when the lookup fails.
+ *
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ */
 export function loadCurrentRole (req, res, next) {
     requireAuth (req, res, async () => {
         try {
@@ -33,6 +53,14 @@ export function loadCurrentRole (req, res, next) {
     });
 }
 
+/**
+ * Creates middleware that allows only users whose current role (read from the
+ * database by {@link loadCurrentRole}) is one of `allowedRoles`.
+ * Answers 403 for any other role.
+ *
+ * @param {...string} allowedRoles - Roles from {@link UserRole}.
+ * @returns {import('express').RequestHandler}
+ */
 export function requireRole (...allowedRoles) {
     return (req, res, next) => {
         loadCurrentRole (req, res, () => {

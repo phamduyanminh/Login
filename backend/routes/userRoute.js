@@ -1,3 +1,8 @@
+/**
+ * @file Account routes, mounted at /users: sign-up, sign-in, sign-out, the
+ * current user, and user management for admins.
+ */
+
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
@@ -10,7 +15,7 @@ const router = Router();
 const validator = new ValidCreateUserInput();
 const jwt_secret = process.env.JWT_SECRET;
 
-
+/** Options for the `token` cookie; clearing it needs the same options. */
 const cookieOptions = {
     httpOnly: true,
     sameSite: 'lax', // CSRF protection
@@ -19,17 +24,27 @@ const cookieOptions = {
     maxAge: 24 * 60 * 60 * 1000 // 1 day
 }
 
-// MongoDB error code for a duplicate key on a unique index.
+/** MongoDB error code for a duplicate key on a unique index. */
 const DUPLICATE_KEY = 11000;
 
-// Express 5 leaves req.body undefined when no JSON body is sent, and a client can
-// send any JSON type, so only a string is treated as an email.
+/**
+ * Reads the email from a request body, trimmed and lowercased.
+ * Express 5 leaves req.body undefined when no JSON body is sent, and a client
+ * can send any JSON type, so only a string is treated as an email.
+ *
+ * @param {object} [body]
+ * @returns {string} The email, or '' when there is none.
+ */
 function readEmail(body) {
     const value = body?.email;
     return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
-// POST sign up
+/**
+ * POST /users/signup
+ * Creates an account. Body: `{ email, password, role }`.
+ * Answers 201 with `{ _id, email, role }`, or 409 when the email is taken.
+ */
 router.post("/signup", async (req, res) => {
     const email = readEmail(req.body);
     const password = req.body?.password;
@@ -70,7 +85,11 @@ router.post("/signup", async (req, res) => {
     }
 });
 
-// POST sign in
+/**
+ * POST /users/signin
+ * Checks the credentials and sets a one-day JWT in the httpOnly `token` cookie.
+ * Body: `{ email, password }`.
+ */
 router.post("/signin", async (req, res) => {
     const email = readEmail(req.body);
     const password = req.body?.password;
@@ -109,7 +128,11 @@ router.post("/signin", async (req, res) => {
     }
 });
 
-// GET current user (role read from the database so role changes show up right away)
+/**
+ * GET /users/me
+ * Returns the signed-in user. The role is read from the database, so a role
+ * change shows up right away.
+ */
 router.get("/me", requireAuth, async (req, res) => {
     try {
         const user = await User.findById(req.user.userId).select('email role');
@@ -123,7 +146,10 @@ router.get("/me", requireAuth, async (req, res) => {
     }
 });
 
-// GET all users (admin only)
+/**
+ * GET /users (admin only)
+ * Lists every user's email and role, sorted by email.
+ */
 router.get("/", requireRole(UserRole.ADMIN), async (req, res) => {
     try {
         const users = await User.find({}, 'email role').sort({email: 1});
@@ -134,7 +160,10 @@ router.get("/", requireRole(UserRole.ADMIN), async (req, res) => {
     }
 });
 
-// PATCH a user's role (admin only)
+/**
+ * PATCH /users/:id/role (admin only)
+ * Changes another user's role. Body: `{ role }`.
+ */
 router.patch("/:id/role", requireRole(UserRole.ADMIN), async (req, res) => {
     const {id} = req.params;
     const role = req.body?.role;
@@ -168,7 +197,11 @@ router.patch("/:id/role", requireRole(UserRole.ADMIN), async (req, res) => {
     }
 });
 
-// DELETE a user by email (admin only). The email is sent in the body so it stays out of URLs and logs.
+/**
+ * DELETE /users (admin only)
+ * Deletes another user by email. Body: `{ email }`. The email is sent in the
+ * body so it stays out of URLs and logs.
+ */
 router.delete("/", requireRole(UserRole.ADMIN), async (req, res) => {
     const email = readEmail(req.body);
     if (!validator.validUsernameInput(email)) {
@@ -192,12 +225,14 @@ router.delete("/", requireRole(UserRole.ADMIN), async (req, res) => {
     }
 });
 
-// POST sign out - Clearing cookies
+/**
+ * POST /users/signout
+ * Signs out by clearing the `token` cookie.
+ */
 router.post("/signout", (req, res) => {
     res.clearCookie('token', cookieOptions);
     res.status(200).json({message: "Signed out"});
 });
-
 
 export default router;
 

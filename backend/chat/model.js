@@ -1,21 +1,35 @@
-// Chat model.
-//
-// A chat model is an object with one method:
-//   generate({ systemInstruction, contents, tools }) -> Promise<{ content }>
-//     systemInstruction: string
-//     contents:          Content[]              (the whole conversation so far)
-//     tools:             FunctionDeclaration[]
-//     content:           the model's reply as one Gemini Content: { role: 'model', parts: Part[] }
-//   It throws on any failure.
-//
-// Everything else talks to the interface above.
+/**
+ * @file Chat model selection. Everything else talks to the {@link ChatModel}
+ * interface, never to Gemini directly.
+ */
 
 import { GoogleGenAI } from '@google/genai';
 import { createScriptedModel } from './scriptedModel.js';
 
+/**
+ * A chat model. `generate` throws on any failure.
+ *
+ * @typedef {object} ChatModel
+ * @property {(request: {
+ *     systemInstruction: string,
+ *     contents: object[],
+ *     tools: object[]
+ * }) => Promise<{ content: object }>} generate
+ *     Sends the whole conversation so far (Gemini Content objects) with the
+ *     function declarations, and resolves to the model's reply as one Gemini
+ *     Content: `{ role: 'model', parts: Part[] }`.
+ */
+
+/** Gemini model used when CHAT_MODEL_ID is not set. */
 export const DEFAULT_MODEL_ID = 'gemini-3.5-flash-lite';
+/** Timeout for one Gemini request, in milliseconds. */
 export const REQUEST_TIMEOUT_MS = 30000;
 
+/**
+ * Whether CHAT_MODEL_MODE selects the scripted model instead of Gemini.
+ *
+ * @returns {boolean}
+ */
 export function isScriptedMode() {
     return process.env.CHAT_MODEL_MODE === 'scripted';
 }
@@ -29,7 +43,11 @@ if (isScriptedMode() && process.env.NODE_ENV === 'production') {
 let geminiModel = null;
 let scriptedModel = null;
 
-// Returns a chat model, or null when the assistant is not configured (no API key).
+/**
+ * Returns the chat model, created once and reused.
+ *
+ * @returns {ChatModel | null} null when the assistant is not configured (no API key).
+ */
 export function getChatModel() {
     if (isScriptedMode()) {
         scriptedModel ??= createScriptedModel();
@@ -46,6 +64,14 @@ export function getChatModel() {
     return geminiModel;
 }
 
+/**
+ * Creates a {@link ChatModel} backed by the Gemini API.
+ *
+ * @param {object} options
+ * @param {string} options.apiKey
+ * @param {string} options.modelId
+ * @returns {ChatModel}
+ */
 function createGeminiModel({ apiKey, modelId }) {
     const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } });
 

@@ -1,12 +1,20 @@
+/**
+ * @file Mongoose model for a change the assistant proposed, waiting for the
+ * admin to confirm or cancel it. Nothing here changes employee data.
+ *
+ * Documents are kept, with no TTL index: they are the audit trail of every
+ * chat-initiated change, and outlive the conversation they came from.
+ */
+
 import mongoose from 'mongoose';
 
-// A change the assistant proposed, waiting for the admin to confirm or cancel it.
-// Nothing here changes employee data.
-// Documents are kept, with no TTL index: they are the audit trail of every
-// chat-initiated change, and outlive the conversation they came from.
-
+/** The kinds of change a proposal can make. */
 export const ACTION_TYPES = ['create', 'update', 'delete'];
-// 'executing' is internal (a confirm is running) and is shown to clients as 'pending'.
+
+/**
+ * The stored states of a proposal. 'executing' is internal (a confirm is
+ * running) and is shown to clients as 'pending'.
+ */
 export const ACTION_STATUSES = ['pending', 'executing', 'confirmed', 'cancelled', 'failed'];
 
 const pendingActionSchema = new mongoose.Schema({
@@ -36,7 +44,7 @@ const pendingActionSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.Mixed,
         default: {}
     },
-    // EmployeeView at proposal time; null for create.
+    // The EmployeeView at proposal time; null for create.
     before: {
         type: mongoose.Schema.Types.Mixed,
         default: null

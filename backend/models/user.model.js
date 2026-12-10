@@ -1,3 +1,7 @@
+/**
+ * @file Mongoose model for an account that can sign in to the app.
+ */
+
 import mongoose from "mongoose";
 import UserRole from "./userRole.js";
 

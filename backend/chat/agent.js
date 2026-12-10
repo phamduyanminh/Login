@@ -1,12 +1,17 @@
-// One assistant turn: call the model, run the tools it asks for, repeat.
-//
-// There is no framework running the tools; this loop does it. It never knows
-// whether it is talking to Gemini or to the scripted model, and never imports
-// a tool: the route passes in both.
+/**
+ * @file One assistant turn: call the model, run the tools it asks for, repeat.
+ *
+ * There is no framework running the tools; this loop does it. It never knows
+ * whether it is talking to Gemini or to the scripted model, and never imports
+ * a tool: the route passes in both.
+ */
 
+/** Most model calls in one turn before giving up with FALLBACK_REPLY. */
 export const MAX_STEPS = 6;
+/** The reply when every step asked for tools and the turn never finished. */
 export const FALLBACK_REPLY = 'I could not finish that. Please try rephrasing.';
 
+/** The fixed system instruction for every turn. */
 export const INSTRUCTIONS = `You are the employee assistant inside an internal HR admin app. You help a signed-in admin look up, add, edit and delete employee records.
 
 Rules:
@@ -20,6 +25,12 @@ Rules:
 - Only help with employee records in this app. Politely decline anything else.
 - Keep replies short and plain.`;
 
+/**
+ * Joins the visible text parts of a model content, skipping thought parts.
+ *
+ * @param {object} content - A Gemini Content.
+ * @returns {string}
+ */
 function replyText(content) {
     return (content.parts ?? [])
         .filter((part) => typeof part.text === 'string' && !part.thought)
@@ -27,24 +38,35 @@ function replyText(content) {
         .join('');
 }
 
-// The instructions for one turn: the fixed rules, then one line per earlier
-// proposal in the conversation (see proposalSummary in proposals.js), so the
-// model knows what became of them without the history being edited.
+/**
+ * Builds the instructions for one turn: the fixed rules, then one line per
+ * earlier proposal in the conversation, so the model knows what became of them
+ * without the history being edited.
+ *
+ * @param {string[]} [proposals] - Lines from proposalSummary in proposals.js.
+ * @returns {string}
+ */
 export function systemInstruction(proposals = []) {
     if (proposals.length === 0) return INSTRUCTIONS;
     return `${INSTRUCTIONS}\n\nProposals so far in this conversation:\n${proposals.join('\n')}`;
 }
 
-// model:        a chat model (see model.js)
-// tools:        { declarations, execute(name, args) }
-// user:         req.user (not used by the loop)
-// conversation: { messages } — the stored history, [] for a new conversation
-// message:      the admin's message, already validated
-// proposals:    lines for the "Proposals so far" block, [] when there are none
-//
-// Returns { reply, actionIds, newMessages, toolResults }. newMessages starts with
-// the user message and is what the route appends to the conversation.
-// Any error from the model propagates; the caller saves nothing in that case.
+/**
+ * Runs one assistant turn. Any error from the model propagates; the caller
+ * saves nothing in that case.
+ *
+ * @param {object} params
+ * @param {import('./model.js').ChatModel} params.model - The chat model.
+ * @param {{ declarations: object[], execute: (name: string, args: object) => Promise<object> }} params.tools
+ *     The tools from buildTools in tools.js.
+ * @param {object} params.user - req.user (not used by the loop).
+ * @param {{ messages?: object[] }} params.conversation - The stored history; empty for a new conversation.
+ * @param {string} params.message - The admin's message, already validated.
+ * @param {string[]} [params.proposals] - Lines for the "Proposals so far" block.
+ * @returns {Promise<{ reply: string, actionIds: string[], newMessages: object[], toolResults: object[] }>}
+ *     `newMessages` starts with the user message and is what the route appends
+ *     to the conversation. `actionIds` lists the proposals stored this turn.
+ */
 // eslint-disable-next-line no-unused-vars
 export async function runChatTurn({ model, tools, user, conversation, message, proposals = [] }) {
     const instructions = systemInstruction(proposals);

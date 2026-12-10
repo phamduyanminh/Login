@@ -1,3 +1,8 @@
+/**
+ * @file Assistant routes, mounted at /chat: send a message, and confirm or
+ * cancel the proposals the assistant made. All are admin only.
+ */
+
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import Conversation from '../models/conversation.model.js';
@@ -16,12 +21,21 @@ import {
 
 const router = Router();
 
+/** Longest message accepted, in characters, after trimming. */
 export const MAX_MESSAGE_LENGTH = 2000;
+/** User messages a conversation can hold before the admin must start a new chat. */
 export const MAX_USER_TURNS = 40;
+/** A MongoDB ObjectId as a 24-character hex string. */
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
 
-// POST a chat message (admin only)
-// Body: { message: string, conversationId?: string }
+/**
+ * POST /chat (admin only)
+ * Runs one assistant turn and saves it to the conversation.
+ * Body: `{ message: string, conversationId?: string }`; leave out
+ * conversationId to start a new conversation.
+ * Answers 200 with `{ conversationId, reply, actions: ActionView[] }`, or 502
+ * when the model fails (nothing is saved).
+ */
 router.post("/", requireRole(UserRole.ADMIN), async (req, res) => {
     const body = req.body ?? {};
 
@@ -106,8 +120,15 @@ router.post("/", requireRole(UserRole.ADMIN), async (req, res) => {
     return res.json(response);
 });
 
-// Confirm or cancel a proposal (admin only). requireRole re-reads the role from
-// the database, so an admin whose role was revoked is refused here too.
+/**
+ * Builds the handler for confirming or cancelling a proposal. requireRole
+ * re-reads the role from the database, so an admin whose role was revoked is
+ * refused here too.
+ *
+ * @param {typeof confirmAction | typeof cancelAction} resolve
+ * @returns {import('express').RequestHandler} Answers with the result minus `ok`,
+ *     or with the result's status and error.
+ */
 function resolveAction(resolve) {
     return async (req, res) => {
         if (!OBJECT_ID.test(req.params.id)) {
@@ -120,11 +141,17 @@ function resolveAction(resolve) {
     };
 }
 
-// The only place a chat proposal changes employee data.
-// 200 { action, employee }; for a delete, employee is the deleted record.
+/**
+ * POST /chat/actions/:id/confirm (admin only)
+ * The only place a chat proposal changes employee data.
+ * Answers 200 with `{ action, employee }`; for a delete, employee is the deleted record.
+ */
 router.post('/actions/:id/confirm', requireRole(UserRole.ADMIN), resolveAction(confirmAction));
 
-// 200 { action } with status 'cancelled'.
+/**
+ * POST /chat/actions/:id/cancel (admin only)
+ * Answers 200 with `{ action }`, its status 'cancelled'.
+ */
 router.post('/actions/:id/cancel', requireRole(UserRole.ADMIN), resolveAction(cancelAction));
 
 export default router;
