@@ -5,7 +5,7 @@ import { ref, nextTick } from 'vue';
 const emit = defineEmits(['employees-changed']);
 
 const MAX_MESSAGE_LENGTH = 2000;
-const INPUT_MAX_HEIGHT = 96;
+const INPUT_MAX_HEIGHT = 160;
 
 const TITLES = {
     create: 'Add employee',
@@ -29,6 +29,7 @@ const SUGGESTIONS = [
 ];
 
 const open = ref(false);
+const expanded = ref(false); // wider, taller panel
 const messages = ref([]); // { id, role: 'user' | 'assistant', text, actions }
 const conversationId = ref(null);
 const input = ref('');
@@ -250,6 +251,7 @@ async function resolveAction(action, kind) {
                 v-if="open"
                 id="chat-panel"
                 class="panel"
+                :class="{ expanded }"
                 role="dialog"
                 aria-label="Assistant"
                 data-testid="chat-panel"
@@ -257,8 +259,15 @@ async function resolveAction(action, kind) {
             >
                 <header class="panel-header">
                     <div class="heading">
-                        <h2>Assistant</h2>
-                        <p class="sub">Employee records</p>
+                        <span class="avatar" aria-hidden="true">
+                            <svg viewBox="0 0 16 16" width="16" height="16">
+                                <path d="M2.5 3.5h11v7.5h-6l-3 2.5V11h-2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                            </svg>
+                        </span>
+                        <div>
+                            <h2>Assistant</h2>
+                            <p class="sub">Employee records</p>
+                        </div>
                     </div>
                     <div class="header-actions">
                         <button
@@ -268,6 +277,21 @@ async function resolveAction(action, kind) {
                             @click="newChat"
                         >
                             New chat
+                        </button>
+                        <button
+                            type="button"
+                            class="icon-btn expand-btn"
+                            :title="expanded ? 'Shrink' : 'Expand'"
+                            :aria-label="expanded ? 'Shrink assistant' : 'Expand assistant'"
+                            :aria-pressed="expanded"
+                            @click="expanded = !expanded"
+                        >
+                            <svg v-if="!expanded" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                                <path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                            <svg v-else viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                                <path d="M13.5 6.5h-4v-4M9.5 6.5L14 2M2.5 9.5h4v4M6.5 9.5L2 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
                         </button>
                         <button type="button" class="icon-btn" title="Close" aria-label="Close assistant" @click="close">
                             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -428,8 +452,8 @@ async function resolveAction(action, kind) {
 
 <style scoped>
 .chat {
-    font-family: Arial, Helvetica, sans-serif;
-    color: #222;
+    font-family: var(--font);
+    color: var(--text);
 }
 
 /* Floating button, bottom right. Sits below the delete dialog (z-index 10). */
@@ -438,44 +462,53 @@ async function resolveAction(action, kind) {
     right: 24px;
     bottom: 24px;
     z-index: 5;
-    padding: 10px 16px;
+    height: 48px;
+    padding: 0 20px;
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 14px;
+    font-size: 15px;
+    font-weight: 500;
     font-family: inherit;
-    border: 1px solid #333;
+    border: 1px solid var(--primary);
     border-radius: 999px;
-    background: #333;
+    background: var(--primary);
     color: #fff;
     cursor: pointer;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 6px 16px rgba(16, 24, 40, 0.2);
+    transition: background-color 0.12s ease;
 }
 
 .toggle:hover {
-    background: #111;
+    background: var(--primary-hover);
 }
 
 .toggle:focus-visible {
-    outline: 2px solid #555;
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
 }
 
 .panel {
     position: fixed;
     right: 24px;
-    bottom: 80px;
+    bottom: 84px;
     z-index: 5;
     box-sizing: border-box;
-    width: min(380px, calc(100vw - 32px));
-    height: min(560px, calc(100vh - 104px));
+    width: min(460px, calc(100vw - 32px));
+    height: min(720px, calc(100vh - 108px));
     display: flex;
     flex-direction: column;
-    background: #fff;
-    border: 1px solid #ddd;
-    border-radius: 6px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
     overflow: hidden;
+    transition: width 0.2s ease, height 0.2s ease;
+}
+
+.panel.expanded {
+    width: min(760px, calc(100vw - 32px));
+    height: calc(100vh - 108px);
 }
 
 .pop-enter-active,
@@ -491,23 +524,42 @@ async function resolveAction(action, kind) {
 
 /* Header */
 .panel-header {
-    padding: 12px 12px 12px 16px;
+    padding: 14px 14px 14px 18px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    border-bottom: 1px solid #ddd;
+    border-bottom: 1px solid var(--border);
+}
+
+.heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.avatar {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--surface-sunken);
+    color: var(--text);
 }
 
 h2 {
     margin: 0;
-    font-size: 16px;
+    font-size: 17px;
+    font-weight: 600;
 }
 
 .sub {
     margin: 2px 0 0;
-    font-size: 12px;
-    color: #666;
+    font-size: 13px;
+    color: var(--text-muted);
 }
 
 .header-actions {
@@ -520,12 +572,12 @@ h2 {
 .messages {
     flex: 1;
     min-height: 0;
-    padding: 16px;
+    padding: 20px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
     overflow-y: auto;
-    background: #f5f5f5;
+    background: var(--surface-muted);
 }
 
 .empty {
@@ -533,50 +585,51 @@ h2 {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     text-align: center;
 }
 
 .empty-title {
     margin: 0;
-    font-size: 16px;
-    font-weight: bold;
+    font-size: 19px;
+    font-weight: 600;
 }
 
 .suggestions {
-    margin-top: 8px;
+    margin-top: 16px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
 }
 
 .suggestion {
-    padding: 8px 12px;
-    font-size: 13px;
+    padding: 12px 16px;
+    font-size: 15px;
     font-family: inherit;
     text-align: left;
-    border: 1px solid #ddd;
-    border-radius: 6px;
-    background: #fff;
-    color: #333;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
     cursor: pointer;
+    transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
 .suggestion:hover {
-    border-color: #ccc;
-    background: #fafafa;
+    border-color: var(--border-strong);
+    background: var(--surface-sunken);
 }
 
 .suggestion:focus-visible {
-    outline: 2px solid #555;
+    outline: 2px solid var(--focus);
     outline-offset: 1px;
 }
 
 .message {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
 }
 
 .message.user {
@@ -590,37 +643,39 @@ h2 {
 .bubble {
     margin: 0;
     max-width: 85%;
-    padding: 8px 12px;
-    font-size: 14px;
-    line-height: 1.45;
-    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 15px;
+    line-height: 1.55;
+    border-radius: var(--radius-lg);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
 
 .message.user .bubble {
-    background: #333;
+    background: var(--primary);
     color: #fff;
+    border-bottom-right-radius: 4px;
 }
 
 .message.assistant .bubble {
-    background: #fff;
-    border: 1px solid #ddd;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 4px;
 }
 
 /* "Replying" dots */
 .typing {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 12px;
+    gap: 5px;
+    padding: 14px 16px;
 }
 
 .dot {
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: #999;
+    background: var(--text-soft);
     animation: blink 1.2s infinite ease-in-out;
 }
 
@@ -646,65 +701,68 @@ h2 {
 /* Proposal card */
 .action-card {
     width: 100%;
+    max-width: 560px;
     box-sizing: border-box;
-    padding: 12px;
+    padding: 16px 18px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    background: #fff;
-    border: 1px solid #ddd;
-    border-left: 3px solid #333;
-    border-radius: 6px;
+    gap: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--primary);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
 }
 
 .action-card.delete {
-    border-left-color: #c0392b;
+    border-left-color: var(--danger);
 }
 
 .action-card.confirmed {
-    border-left-color: #2e7d32;
+    border-left-color: var(--success);
 }
 
 .action-card.cancelled,
 .action-card.failed {
-    border-left-color: #ccc;
+    border-left-color: var(--border-strong);
 }
 
 .action-title {
     margin: 0;
-    font-size: 14px;
+    font-size: 16px;
+    font-weight: 600;
 }
 
 .action-card.delete .action-title {
-    color: #c0392b;
+    color: var(--danger);
 }
 
 .action-subject {
     margin: 2px 0 0;
-    font-size: 13px;
-    color: #666;
+    font-size: 14px;
+    color: var(--text-muted);
 }
 
 .action-rows {
     margin: 0;
     display: flex;
     flex-direction: column;
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--border);
 }
 
 .action-row {
-    padding: 6px 0;
+    padding: 8px 0;
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
-    border-bottom: 1px solid #eee;
-    font-size: 13px;
+    gap: 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
 }
 
 dt {
     flex-shrink: 0;
-    color: #666;
+    color: var(--text-muted);
 }
 
 /* An old and new value that do not fit on one line wrap as whole values. */
@@ -719,16 +777,16 @@ dd {
 }
 
 .old {
-    color: #888;
+    color: var(--text-soft);
     text-decoration: line-through;
 }
 
 .arrow {
-    color: #888;
+    color: var(--text-soft);
 }
 
 .new {
-    font-weight: bold;
+    font-weight: 600;
 }
 
 .action-buttons {
@@ -742,26 +800,26 @@ dd {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
-    color: #666;
+    font-size: 14px;
+    color: var(--text-muted);
 }
 
 .action-status.confirmed {
-    color: #2e7d32;
+    color: var(--success);
 }
 
 .action-status.failed {
-    color: #c0392b;
+    color: var(--danger);
 }
 
 /* Composer */
 .composer {
-    padding: 12px;
+    padding: 14px 16px 12px;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    border-top: 1px solid #ddd;
-    background: #fff;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
 }
 
 .composer-row {
@@ -774,116 +832,130 @@ textarea {
     flex: 1;
     min-width: 0;
     box-sizing: border-box;
-    padding: 8px 10px;
-    font-size: 14px;
+    min-height: 44px;
+    padding: 11px 14px;
+    font-size: 15px;
     line-height: 1.4;
     font-family: inherit;
     color: inherit;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    background: #fff;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
     resize: none;
     overflow-y: auto;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 textarea:focus {
     outline: none;
-    border-color: #555;
+    border-color: var(--focus);
+    box-shadow: var(--focus-ring);
 }
 
 .hint {
     margin: 0;
-    font-size: 12px;
-    color: #666;
+    font-size: 13px;
+    color: var(--text-muted);
 }
 
 /* Buttons, matching the Home page */
 .btn {
-    padding: 6px 10px;
-    font-size: 14px;
-    border: 1px solid #333;
-    border-radius: 4px;
-    background: #333;
+    height: 38px;
+    padding: 0 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 500;
+    border: 1px solid var(--primary);
+    border-radius: var(--radius);
+    background: var(--primary);
     color: #fff;
     cursor: pointer;
     font-family: inherit;
+    white-space: nowrap;
+    transition: background-color 0.12s ease;
 }
 
 .btn:hover {
-    background: #111;
+    background: var(--primary-hover);
 }
 
 .btn.secondary {
-    background: #fff;
-    color: #333;
-    border-color: #ccc;
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border-strong);
 }
 
 .btn.secondary:hover {
-    background: #f0f0f0;
+    background: var(--surface-sunken);
 }
 
 .btn.danger {
-    background: #c0392b;
-    border-color: #c0392b;
+    background: var(--danger);
+    border-color: var(--danger);
 }
 
 .btn.danger:hover {
-    background: #96281b;
+    background: var(--danger-hover);
 }
 
 .btn.small {
-    padding: 4px 8px;
-    font-size: 13px;
+    height: 34px;
+    padding: 0 12px;
+    font-size: 14px;
 }
 
 .btn.send {
-    padding: 8px 14px;
+    height: 44px;
+    padding: 0 20px;
 }
 
 .btn:focus-visible {
-    outline: 2px solid #555;
-    outline-offset: 1px;
+    outline: none;
+    border-color: var(--focus);
+    box-shadow: var(--focus-ring);
 }
 
 .btn:disabled {
-    opacity: 0.6;
+    opacity: 0.55;
     cursor: not-allowed;
 }
 
 .icon-btn {
-    padding: 6px;
+    width: 34px;
+    height: 34px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: none;
-    color: #555;
+    color: var(--text-muted);
     cursor: pointer;
 }
 
 .icon-btn:hover {
-    border-color: #ccc;
-    background: #f0f0f0;
-    color: #111;
+    border-color: var(--border);
+    background: var(--surface-sunken);
+    color: var(--text);
 }
 
 .icon-btn:focus-visible {
-    outline: 2px solid #555;
+    outline: 2px solid var(--focus);
     outline-offset: 1px;
 }
 
 .muted {
     margin: 0;
-    font-size: 14px;
-    color: #666;
+    font-size: 15px;
+    color: var(--text-muted);
 }
 
 .error {
     margin: 0;
-    font-size: 13px;
-    color: #c0392b;
+    font-size: 14px;
+    color: var(--danger);
 }
 
 .visually-hidden {
@@ -895,7 +967,28 @@ textarea:focus {
     white-space: nowrap;
 }
 
+/* On a phone the panel takes the screen above the button. */
+@media (max-width: 640px) {
+    .toggle {
+        right: 16px;
+        bottom: 16px;
+    }
+
+    .expand-btn {
+        display: none;
+    }
+
+    .panel,
+    .panel.expanded {
+        right: 16px;
+        bottom: 76px;
+        width: calc(100vw - 32px);
+        height: calc(100vh - 92px);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .panel,
     .pop-enter-active,
     .pop-leave-active {
         transition: none;

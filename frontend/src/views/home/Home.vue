@@ -56,11 +56,44 @@ const departments = computed(() => {
 
 const departmentNames = computed(() => departments.value.map((d) => d.name));
 
+// Search box: matches ID, name, job title or department. While searching,
+// every department with a match is shown open.
+const query = ref('');
+const searching = computed(() => query.value.trim() !== '');
+
+const visibleDepartments = computed(() => {
+    const q = query.value.trim().toLowerCase();
+    if (!q) return departments.value;
+    return departments.value
+        .map((d) => ({
+            name: d.name,
+            employees: d.employees.filter((e) =>
+                `${e.employeeId} ${e.firstName} ${e.lastName} ${e.jobTitle} ${e.department}`
+                    .toLowerCase()
+                    .includes(q)
+            )
+        }))
+        .filter((d) => d.employees.length > 0);
+});
+
+const allCollapsed = computed(() =>
+    departments.value.length > 0 && departments.value.every((d) => collapsed.value[d.name])
+);
+
 // Number of columns, for the department header row.
 const columnCount = computed(() => 3 + (isAdmin.value ? 2 : 0));
 
+function isOpen(name) {
+    return searching.value || !collapsed.value[name];
+}
+
 function toggle(name) {
     collapsed.value = { ...collapsed.value, [name]: !collapsed.value[name] };
+}
+
+function toggleAll() {
+    const collapse = !allCollapsed.value;
+    collapsed.value = Object.fromEntries(departments.value.map((d) => [d.name, collapse]));
 }
 
 async function loadEmployees() {
@@ -269,18 +302,44 @@ onMounted(loadEmployees);
         <AppHeader />
 
         <main class="content" :class="{ 'with-assistant': isAdmin }">
-            <h1>Home</h1>
+            <div class="page-head">
+                <div>
+                    <h1>Employees</h1>
+                    <p v-if="!loading && !error" class="page-sub">
+                        {{ employees.length }} {{ employees.length === 1 ? 'person' : 'people' }}
+                        across {{ departments.length }} {{ departments.length === 1 ? 'department' : 'departments' }}
+                    </p>
+                </div>
+                <button v-if="isAdmin" type="button" class="btn" :disabled="adding" @click="openAdd">
+                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                        <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    </svg>
+                    Add employee
+                </button>
+            </div>
 
             <section class="card">
-                <div class="card-header">
-                    <h2>Employees</h2>
-                    <div class="card-actions">
-                        <span v-if="!loading && !error" class="count">{{ employees.length }} total</span>
-                        <button v-if="isAdmin" type="button" class="btn" :disabled="adding" @click="openAdd">Add employee</button>
-                    </div>
+                <div v-if="!loading && !error && employees.length" class="toolbar">
+                    <label class="search">
+                        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                            <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                            <path d="M10.5 10.5L14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                        </svg>
+                        <input
+                            v-model="query"
+                            type="search"
+                            class="search-input"
+                            placeholder="Search by name, ID, job title or department"
+                            aria-label="Search employees"
+                        />
+                    </label>
+                    <button type="button" class="btn secondary" :disabled="searching" @click="toggleAll">
+                        {{ allCollapsed ? 'Expand all' : 'Collapse all' }}
+                    </button>
                 </div>
 
                 <form v-if="adding" class="add-form" @submit.prevent="submitAdd">
+                    <h2 class="add-title">New employee</h2>
                     <div class="add-grid">
                         <label class="add-field">
                             <span class="add-label">Employee ID</span>
@@ -314,9 +373,12 @@ onMounted(loadEmployees);
                     </div>
                 </form>
 
-                <p v-if="loading" class="muted">Loading employees…</p>
-                <p v-else-if="error" class="error">{{ error }}</p>
-                <p v-else-if="employees.length === 0" class="muted">No employees found.</p>
+                <p v-if="loading" class="state muted">Loading employees…</p>
+                <p v-else-if="error" class="state error">{{ error }}</p>
+                <p v-else-if="employees.length === 0" class="state muted">No employees found.</p>
+                <p v-else-if="visibleDepartments.length === 0" class="state muted">
+                    No employees match “{{ query.trim() }}”.
+                </p>
 
                 <div v-else class="table-wrap">
                     <table>
@@ -330,18 +392,19 @@ onMounted(loadEmployees);
                             </tr>
                         </thead>
 
-                        <tbody v-for="dept in departments" :key="dept.name">
+                        <tbody v-for="dept in visibleDepartments" :key="dept.name">
                             <tr class="dept-row">
                                 <td :colspan="columnCount">
                                     <button
                                         type="button"
                                         class="dept-toggle"
-                                        :aria-expanded="!collapsed[dept.name]"
+                                        :aria-expanded="isOpen(dept.name)"
+                                        :disabled="searching"
                                         @click="toggle(dept.name)"
                                     >
                                         <svg
                                             class="chevron"
-                                            :class="{ open: !collapsed[dept.name] }"
+                                            :class="{ open: isOpen(dept.name) }"
                                             viewBox="0 0 16 16"
                                             width="14"
                                             height="14"
@@ -355,7 +418,7 @@ onMounted(loadEmployees);
                                 </td>
                             </tr>
 
-                            <template v-if="!collapsed[dept.name]">
+                            <template v-if="isOpen(dept.name)">
                                 <template v-for="e in dept.employees" :key="e._id">
                                     <!-- Edit mode (admin) -->
                                     <tr v-if="isAdmin && editingId === e._id" class="editing">
@@ -389,7 +452,7 @@ onMounted(loadEmployees);
                                     <!-- View mode -->
                                     <tr v-else>
                                         <td class="id-col">{{ e.employeeId }}</td>
-                                        <td>{{ e.firstName }} {{ e.lastName }}</td>
+                                        <td class="name-col">{{ e.firstName }} {{ e.lastName }}</td>
                                         <td>{{ e.jobTitle }}</td>
                                         <td v-if="isAdmin" class="salary-col">{{ salaryFormat.format(e.salary) }}</td>
                                         <td v-if="isAdmin" class="actions-col">
@@ -461,68 +524,104 @@ onMounted(loadEmployees);
 <style scoped>
 .layout {
     min-height: 100vh;
-    background: #f5f5f5;
-    font-family: Arial, Helvetica, sans-serif;
-    color: #222;
+    background: var(--bg);
+    font-family: var(--font);
+    color: var(--text);
 }
 
 .content {
-    max-width: 960px;
+    max-width: var(--page-width);
     margin: 0 auto;
-    padding: 24px 16px;
+    padding: 32px 24px;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 20px;
 }
 
 /* Leaves room so the floating assistant button never covers the last table row. */
 .content.with-assistant {
-    padding-bottom: 88px;
+    padding-bottom: 96px;
+}
+
+/* Page heading */
+.page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
 }
 
 h1 {
     margin: 0;
-    font-size: 22px;
+    font-size: 26px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+
+.page-sub {
+    margin: 4px 0 0;
+    font-size: 15px;
+    color: var(--text-muted);
 }
 
 .card {
-    padding: 24px;
-    background: #fff;
-    border: 1px solid #ddd;
-    border-radius: 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
 }
 
-.card-header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-}
-
-.card-actions {
+/* Search and expand/collapse */
+.toolbar {
+    padding: 16px 20px;
     display: flex;
     align-items: center;
     gap: 12px;
+    border-bottom: 1px solid var(--border);
 }
 
+.search {
+    position: relative;
+    flex: 1;
+    max-width: 420px;
+    display: flex;
+    align-items: center;
+    color: var(--text-soft);
+}
+
+.search svg {
+    position: absolute;
+    left: 12px;
+    pointer-events: none;
+}
+
+.search-input {
+    padding-left: 38px;
+}
+
+/* Add form */
 .add-form {
-    padding: 16px;
-    border: 1px solid #e0e0e0;
-    border-radius: 6px;
-    background: #fafafa;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-muted);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
+}
+
+.add-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
 }
 
 .add-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
+    gap: 16px 20px;
 }
 
 .add-field {
@@ -533,9 +632,9 @@ h1 {
 }
 
 .add-label {
-    font-size: 12px;
-    font-weight: bold;
-    color: #666;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
 }
 
 .add-actions {
@@ -544,16 +643,12 @@ h1 {
     gap: 8px;
 }
 
-h2 {
-    margin: 0;
-    font-size: 18px;
+.state {
+    padding: 48px 24px;
+    text-align: center;
 }
 
-.count {
-    font-size: 13px;
-    color: #666;
-}
-
+/* Table */
 .table-wrap {
     /* Positioned so the visually hidden "Actions" label scrolls with the table.
        Otherwise it widens the page on a phone and pushes fixed elements off screen. */
@@ -564,42 +659,66 @@ h2 {
 table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: 15px;
 }
 
 th,
 td {
-    padding: 10px 12px;
+    padding: 14px 16px;
     text-align: left;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--border);
     vertical-align: middle;
 }
 
+th:first-child,
+td:first-child {
+    padding-left: 24px;
+}
+
+th:last-child,
+td:last-child {
+    padding-right: 24px;
+}
+
 th {
-    font-size: 13px;
-    font-weight: bold;
-    color: #666;
-    border-bottom: 1px solid #ddd;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    background: var(--surface-muted);
 }
 
 tbody tr:not(.dept-row):not(.editing):hover {
-    background: #fafafa;
+    background: var(--surface-muted);
+}
+
+tbody:last-child tr:last-child td {
+    border-bottom: none;
 }
 
 .id-col {
-    width: 70px;
-    color: #666;
+    width: 90px;
+    color: var(--text-muted);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.name-col {
+    font-weight: 500;
 }
 
 .salary-col {
-    width: 120px;
+    width: 140px;
     text-align: right;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 .actions-col {
-    width: 150px;
+    width: 190px;
     text-align: right;
     white-space: nowrap;
 }
@@ -607,42 +726,41 @@ tbody tr:not(.dept-row):not(.editing):hover {
 /* Department header rows */
 .dept-row td {
     padding: 0;
-    background: #f5f5f5;
-    border-bottom: 1px solid #ddd;
-}
-
-tbody + tbody .dept-row td {
-    border-top: 1px solid #ddd;
+    background: var(--surface-sunken);
 }
 
 .dept-toggle {
     width: 100%;
-    padding: 10px 12px;
+    padding: 12px 24px;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     border: none;
     background: none;
     color: inherit;
     font-family: inherit;
-    font-size: 14px;
-    font-weight: bold;
+    font-size: 15px;
+    font-weight: 600;
     text-align: left;
     cursor: pointer;
 }
 
-.dept-toggle:hover {
-    background: #eee;
+.dept-toggle:hover:not(:disabled) {
+    background: #eceef1;
+}
+
+.dept-toggle:disabled {
+    cursor: default;
 }
 
 .dept-toggle:focus-visible {
-    outline: 2px solid #555;
+    outline: 2px solid var(--focus);
     outline-offset: -2px;
 }
 
 .chevron {
     flex-shrink: 0;
-    color: #666;
+    color: var(--text-muted);
     transition: transform 0.15s ease;
 }
 
@@ -651,17 +769,20 @@ tbody + tbody .dept-row td {
 }
 
 .dept-count {
-    padding: 2px 6px;
+    min-width: 22px;
+    padding: 2px 8px;
+    box-sizing: border-box;
     font-size: 12px;
-    font-weight: normal;
-    border-radius: 4px;
-    background: #e4e4e4;
-    color: #555;
+    font-weight: 500;
+    text-align: center;
+    border-radius: 999px;
+    background: #e3e6ea;
+    color: #4b5563;
 }
 
 /* Edit mode */
 .editing {
-    background: #fafafa;
+    background: #f8faff;
 }
 
 .editing td {
@@ -672,7 +793,7 @@ tbody + tbody .dept-row td {
 .stack {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
 }
 
 input,
@@ -680,19 +801,22 @@ select {
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    padding: 6px 8px;
-    font-size: 14px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    background: #fff;
+    height: 40px;
+    padding: 0 12px;
+    font-size: 15px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
     color: inherit;
     font-family: inherit;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 input:focus,
 select:focus {
     outline: none;
-    border-color: #555;
+    border-color: var(--focus);
+    box-shadow: var(--focus-ring);
 }
 
 .salary-input {
@@ -702,69 +826,90 @@ select:focus {
 .edit-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 8px;
 }
 
+/* Buttons */
 .btn {
-    padding: 6px 10px;
-    font-size: 14px;
-    border: 1px solid #333;
-    border-radius: 4px;
-    background: #333;
+    height: 40px;
+    padding: 0 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 500;
+    border: 1px solid var(--primary);
+    border-radius: var(--radius);
+    background: var(--primary);
     color: #fff;
     cursor: pointer;
     font-family: inherit;
+    white-space: nowrap;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .btn:hover {
-    background: #111;
+    background: var(--primary-hover);
+}
+
+.btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+    border-color: var(--focus);
 }
 
 .btn.secondary {
-    background: #fff;
-    color: #333;
-    border-color: #ccc;
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border-strong);
 }
 
 .btn.secondary:hover {
-    background: #f0f0f0;
+    background: var(--surface-sunken);
 }
 
 .btn.danger {
-    background: #c0392b;
-    border-color: #c0392b;
+    background: var(--danger);
+    border-color: var(--danger);
 }
 
 .btn.danger:hover {
-    background: #96281b;
+    background: var(--danger-hover);
 }
 
 .btn:disabled {
-    opacity: 0.6;
+    opacity: 0.55;
     cursor: not-allowed;
 }
 
 .icon-btn {
-    padding: 6px;
+    width: 36px;
+    height: 36px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: none;
-    color: #555;
+    color: var(--text-muted);
     cursor: pointer;
     vertical-align: middle;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.icon-btn + .icon-btn {
+    margin-left: 4px;
 }
 
 .icon-btn:hover {
-    border-color: #ccc;
-    background: #f0f0f0;
-    color: #111;
+    border-color: var(--border);
+    background: var(--surface-sunken);
+    color: var(--text);
 }
 
 .icon-btn:focus-visible {
-    outline: 2px solid #555;
+    outline: 2px solid var(--focus);
     outline-offset: 1px;
 }
 
@@ -774,30 +919,30 @@ select:focus {
 }
 
 .icon-btn.danger:hover {
-    border-color: #e0b4b4;
-    background: #fdf0ef;
-    color: #c0392b;
+    border-color: #f0c9c5;
+    background: var(--danger-soft);
+    color: var(--danger);
 }
 
 .status {
-    margin-right: 8px;
-    font-size: 13px;
+    margin-right: 10px;
+    font-size: 14px;
 }
 
 .saved {
-    color: #2e7d32;
+    color: var(--success);
 }
 
 .muted {
     margin: 0;
-    font-size: 14px;
-    color: #666;
+    font-size: 15px;
+    color: var(--text-muted);
 }
 
 .error {
     margin: 0;
-    font-size: 13px;
-    color: #c0392b;
+    font-size: 14px;
+    color: var(--danger);
 }
 
 .visually-hidden {
@@ -817,38 +962,64 @@ select:focus {
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background: rgba(0, 0, 0, 0.4);
+    background: rgba(17, 24, 39, 0.45);
     z-index: 10;
 }
 
 .modal {
     width: 100%;
-    max-width: 400px;
-    padding: 24px;
-    background: #fff;
-    border: 1px solid #ddd;
-    border-radius: 6px;
+    max-width: 440px;
+    padding: 28px;
+    box-sizing: border-box;
+    background: var(--surface);
+    border-radius: var(--radius-lg);
     display: flex;
     flex-direction: column;
     gap: 16px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--shadow-lg);
 }
 
 .modal-title {
     margin: 0;
-    font-size: 18px;
+    font-size: 19px;
+    font-weight: 600;
 }
 
 .modal-text {
     margin: 0;
-    font-size: 14px;
-    color: #333;
-    line-height: 1.5;
+    font-size: 15px;
+    color: #374151;
+    line-height: 1.55;
 }
 
 .modal-actions {
+    margin-top: 4px;
     display: flex;
     justify-content: flex-end;
     gap: 8px;
+}
+
+@media (max-width: 640px) {
+    .content {
+        padding: 24px 16px;
+    }
+
+    .add-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .search {
+        max-width: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chevron,
+    .btn,
+    .icon-btn,
+    input,
+    select {
+        transition: none;
+    }
 }
 </style>

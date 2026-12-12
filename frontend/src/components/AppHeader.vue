@@ -48,16 +48,16 @@ async function signout() {
 
 <style scoped>
 .app-header {
-    background: #fff;
-    border-bottom: 1px solid #ddd;
-    font-family: Arial, Helvetica, sans-serif;
-    color: #222;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font);
+    color: var(--text);
 }
 
 .nav {
-    max-width: 960px;
+    max-width: var(--page-width);
     margin: 0 auto;
-    padding: 12px 16px;
+    padding: 14px 24px;
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -67,8 +67,8 @@ async function signout() {
 
 .brand {
     font-size: 18px;
-    font-weight: bold;
-    color: #222;
+    font-weight: 650;
+    color: var(--text);
     text-decoration: none;
 }
 
@@ -79,8 +79,8 @@ async function signout() {
 }
 
 .link {
-    font-size: 14px;
-    color: #333;
+    font-size: 15px;
+    color: var(--text-muted);
     text-decoration: none;
 }
 
@@ -90,31 +90,40 @@ async function signout() {
 }
 
 .link.router-link-active {
-    font-weight: bold;
+    font-weight: 600;
+    color: var(--text);
 }
 
 button {
-    padding: 8px 12px;
+    height: 36px;
+    padding: 0 14px;
     font-size: 14px;
-    border: none;
-    border-radius: 4px;
-    background: #333;
-    color: #fff;
+    font-weight: 500;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
     cursor: pointer;
     font-family: inherit;
 }
 
 button:hover {
-    background: #111;
+    background: var(--surface-sunken);
+}
+
+button:focus-visible {
+    outline: none;
+    border-color: var(--focus);
+    box-shadow: var(--focus-ring);
 }
 
 button:disabled {
-    background: #888;
+    opacity: 0.55;
     cursor: not-allowed;
 }
 
 .error {
-    font-size: 13px;
-    color: #c0392b;
+    font-size: 14px;
+    color: var(--danger);
 }
 </style>

@@ -17,6 +17,7 @@ Built with Vue 3 + Vite (front-end), Node.js + Express 5 (back-end), MongoDB, an
 - [Technical documentation](documentation/TECHNICAL.md): back-end, front-end, API reference, Docker and tests.
 - [AI chatbot agent](documentation/AI_CHATBOT_AGENT.md): the assistant's layers and workflow, with diagrams.
 - [Back-end README](backend/README.md) and [front-end README](frontend/README.md): quick setup for each part on its own.
+- [Chatbot evals](backend/evals/README.md): set up and run the evals that measure how well the assistant answers.
 
 ## Getting started
 

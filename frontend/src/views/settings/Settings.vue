@@ -137,15 +137,15 @@ onMounted(loadUsers);
 <style scoped>
 .layout {
     min-height: 100vh;
-    background: #f5f5f5;
-    font-family: Arial, Helvetica, sans-serif;
-    color: #222;
+    background: var(--bg);
+    font-family: var(--font);
+    color: var(--text);
 }
 
 .content {
-    max-width: 960px;
+    max-width: var(--page-width);
     margin: 0 auto;
-    padding: 24px 16px;
+    padding: 32px 24px;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
